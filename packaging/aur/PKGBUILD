@@ -4,44 +4,27 @@
 pkgname=projecteur-git
 pkgver=1.0.0alpha.77.r723.8f187bf
 pkgrel=1
-pkgdesc='Virtual laser pointer for inertial pointer devices on KDE Plasma Wayland'
+pkgdesc='Virtual laser pointer and live magnifier for presenter devices on GNOME'
 arch=('x86_64')
 url='https://github.com/gbin/Projecteur'
 license=('MIT')
 depends=(
+  'gcc-libs'
+  'glib2'
   'glibc'
+  'glibmm-2.68'
+  'gnome-shell>=48'
+  'gtkmm-4.0>=4.14'
   'hicolor-icon-theme'
-  'kcolorscheme>=6.7'
-  'kconfig>=6.7'
-  'kconfigwidgets>=6.7'
-  'kcoreaddons>=6.7'
-  'kdbusaddons>=6.7'
-  'kglobalaccel>=6.7'
-  'kguiaddons>=6.7'
-  'ki18n>=6.7'
-  'kirigami>=6.7'
-  'knotifications>=6.7'
-  'kpipewire>=6.7'
-  'kwidgetsaddons>=6.7'
-  'kwindowsystem>=6.7'
-  'kxmlgui>=6.7'
-  'layer-shell-qt>=6.7'
-  'libgcc'
-  'libglvnd'
-  'libplasma>=6.7'
-  'libstdc++'
-  'qt6-base>=6.10'
-  'qt6-declarative>=6.10'
-  'qt6-wayland>=6.10'
+  'libadwaita>=1.6'
+  'libsigc++-3.0'
   'udev'
-  'wayland'
 )
 makedepends=(
-  'cmake>=3.20'
-  'extra-cmake-modules>=6.7'
+  'cmake>=3.25'
   'gettext'
+  'pkgconf'
   'git'
-  'qt6-shadertools>=6.10'
 )
 provides=('projecteur')
 conflicts=('projecteur')

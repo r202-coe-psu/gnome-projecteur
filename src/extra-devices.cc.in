@@ -1,36 +1,36 @@
-// This file is part of Projecteur - https://github.com/jahnf/projecteur
+// This file is part of Projecteur - https://github.com/gbin/Projecteur
 // - See LICENSE.md and README.md
+
+// Generated during CMake configuration time from devices.conf
 
 #include "devicescan.h"
 
-#include <QtCore>
-
+#include <algorithm>
 #include <vector>
 
-// Generated during CMake configuration time
-
+namespace projecteur {
 namespace {
   // List of supported extra-devices
   const std::vector<SupportedDevice> supportedExtraDevices { // @SUPPORTED_EXTRA_DEVICES@
   };
+
+  auto findExtraDevice(uint16_t vendorId, uint16_t productId)
+  {
+    return std::ranges::find_if(supportedExtraDevices, [vendorId, productId](const SupportedDevice& d) {
+      return vendorId == d.vendorId && productId == d.productId;
+    });
+  }
 } // end anonymous namespace
 
-// Function declaration to check for extra devices, definition in generated source
-bool isExtraDeviceSupported(quint16 vendorId, quint16 productId)
+bool isExtraDeviceSupported(uint16_t vendorId, uint16_t productId)
 {
-  const auto it = std::find_if(supportedExtraDevices.cbegin(), supportedExtraDevices.cend(),
-  [vendorId, productId](const SupportedDevice& d) {
-    return (vendorId == d.vendorId) && (productId == d.productId);
-  });
-  return it != supportedExtraDevices.cend();
-};
+  return findExtraDevice(vendorId, productId) != supportedExtraDevices.cend();
+}
 
-QString getExtraDeviceName(quint16 vendorId, quint16 productId)
+std::string getExtraDeviceName(uint16_t vendorId, uint16_t productId)
 {
-  const auto it = std::find_if(supportedExtraDevices.cbegin(), supportedExtraDevices.cend(),
-  [vendorId, productId](const SupportedDevice& d) {
-    return (vendorId == d.vendorId) && (productId == d.productId);
-  });
-  if (it != supportedExtraDevices.cend()) return it->name;
-  return QString();
-};
+  const auto it = findExtraDevice(vendorId, productId);
+  return it != supportedExtraDevices.cend() ? it->name : std::string{};
+}
+
+} // namespace projecteur

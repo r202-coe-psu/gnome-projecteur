@@ -1,85 +1,96 @@
-// This file is part of Projecteur - https://github.com/jahnf/projecteur
+// This file is part of Projecteur - https://github.com/gbin/Projecteur
 // - See LICENSE.md and README.md
 #pragma once
 
-#include <QObject>
-
-#include <map>
-#include <memory>
-#include <vector>
-
 #include "asynchronous.h"
 #include "devicescan.h"
+#include "timer.h"
+#include "unique-fd.h"
 
-class QTimer;
-class Settings;
-class VirtualDevice;
+#include <chrono>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <sigc++/sigc++.h>
+
+namespace projecteur {
+
 class DeviceConnection;
+class Settings;
 class SubEventConnection;
 class SubHidppConnection;
-
+class VirtualDevice;
 struct HoldButtonStatus;
 
-/// Class handling spotlight device connections and indicating if a device is sending
-/// sending mouse move events.
-class Spotlight : public QObject, public async::Async<Spotlight>
+/// Device manager: handles presenter device connections and indicates if a device is sending
+/// mouse move events (the spotlight is active).
+class Spotlight : public sigc::trackable, public async::Async<Spotlight>
 {
-  Q_OBJECT
-
 public:
   struct Options {
     bool enableUInput = true; // enable virtual uinput device
     std::vector<SupportedDevice> additionalDevices;
   };
 
-  explicit Spotlight(QObject* parent, Options options, Settings* settings);
-  virtual ~Spotlight();
+  Spotlight(Options options, Settings& settings);
+  ~Spotlight();
 
-  bool spotActive() const { return m_spotActive; }
+  Spotlight(const Spotlight&) = delete;
+  Spotlight& operator=(const Spotlight&) = delete;
+
+  [[nodiscard]] bool spotActive() const { return m_spotActive; }
   void setSpotActive(bool active);
 
   struct ConnectedDeviceInfo {
     DeviceId id;
-    QString name;
+    std::string name;
   };
 
-  bool anySpotlightDeviceConnected() const;
-  uint32_t connectedDeviceCount() const;
-  std::vector<ConnectedDeviceInfo> connectedDevices() const;
-  std::shared_ptr<DeviceConnection> deviceConnection(const DeviceId& deviceId);
+  [[nodiscard]] bool anySpotlightDeviceConnected() const;
+  [[nodiscard]] uint32_t connectedDeviceCount() const;
+  [[nodiscard]] std::vector<ConnectedDeviceInfo> connectedDevices() const;
+  [[nodiscard]] std::shared_ptr<DeviceConnection> deviceConnection(const DeviceId& deviceId) const;
 
-signals:
-  void deviceConnected(const DeviceId& id, const QString& name);
-  void deviceDisconnected(const DeviceId& id, const QString& name);
-  void subDeviceConnected(const DeviceId& id, const QString& name, const QString& path);
-  void subDeviceDisconnected(const DeviceId& id, const QString& name, const QString& path);
-  void deviceAccessError(const QString& name, const QString& path);
-  void anySpotlightDeviceConnectedChanged(bool connected);
-  void spotActiveChanged(bool isActive);
-  void slideNavigationPressed();
+  // --- signals
+  sigc::signal<void(const DeviceId&, const std::string& name)> deviceConnected;
+  sigc::signal<void(const DeviceId&, const std::string& name)> deviceDisconnected;
+  sigc::signal<void(const DeviceId&, const std::string& name, const std::string& path)> subDeviceConnected;
+  sigc::signal<void(const DeviceId&, const std::string& name, const std::string& path)> subDeviceDisconnected;
+  sigc::signal<void(const std::string& name, const std::string& path)> deviceAccessError;
+  sigc::signal<void(bool)> anySpotlightDeviceConnectedChanged;
+  sigc::signal<void(bool)> spotActiveChanged;
+  sigc::signal<void()> slideNavigationPressed;
 
 private:
-  enum class ConnectionResult { CouldNotOpen, NotASpotlightDevice, Connected };
-  ConnectionResult connectSpotlightDevice(const QString& devicePath, bool verbose = false);
-
-  bool addInputEventHandler(std::shared_ptr<SubEventConnection> connection);
+  bool addInputEventHandler(const std::shared_ptr<SubEventConnection>& connection);
   void registerForNotifications(SubHidppConnection* connection);
-
   bool setupDevEventInotify();
-  int connectDevices();
-  void removeDeviceConnection(const QString& devicePath);
+  void onInotifyEvent(int fd);
+  size_t connectDevices();
+  void removeDeviceConnection(const std::string& devicePath);
+  /// Disconnect a sub device after a read error, and remove it on the next main loop iteration.
+  void scheduleRemoval(const std::string& devicePath);
   void onEventDataAvailable(int fd, SubEventConnection& connection);
+  void setupInputMapper(const std::shared_ptr<DeviceConnection>& dc);
 
   const Options m_options;
+  Settings& m_settings;
   std::map<DeviceId, std::shared_ptr<DeviceConnection>> m_deviceConnections;
-  std::vector<DeviceId> m_activeDeviceIds;
-
-  QTimer* m_activeTimer = nullptr;
-  QTimer* m_connectionTimer = nullptr;
-  QTimer* m_holdMoveEventTimer = nullptr;
+  Timer m_activeTimer;
+  Timer m_connectionTimer;
+  Timer m_holdMoveEventTimer;
   bool m_spotActive = false;
   std::shared_ptr<VirtualDevice> m_virtualMouseDevice;
   std::shared_ptr<VirtualDevice> m_virtualKeyDevice;
-  Settings* m_settings = nullptr;
   std::unique_ptr<HoldButtonStatus> m_holdButtonStatus;
+  std::string m_lastPreset; ///< last preset loaded by a CyclePresets action
+  std::optional<std::chrono::steady_clock::time_point> m_lastLogitechSlideNavigation;
+
+  UniqueFd m_inotifyFd;
+  sigc::scoped_connection m_inotifyWatch;
 };
+
+} // namespace projecteur

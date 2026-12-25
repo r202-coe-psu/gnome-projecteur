@@ -1,0 +1,1178 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the PACKAGE package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PACKAGE VERSION\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-25 10:45+0700\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: cmake/templates/projecteur.desktop.in:5
+msgid "Presenter Spotlight"
+msgstr ""
+
+#: cmake/templates/projecteur.desktop.in:6
+msgid "Virtual laser pointer and live magnifier for presenter devices"
+msgstr ""
+
+#: cmake/templates/projecteur.desktop.in:12
+msgid "presenter;spotlight;laser;pointer;zoom;logitech;"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:41
+msgid "Shade the screen outside of the spotlight"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:46
+msgid "Spotlight size in percent of the screen height"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:50
+msgid "Spotlight shape"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:55
+msgid "Spotlight rotation in degrees (ignored for the circle shape)"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:60
+msgid "Corner radius of the square shape in percent"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:65
+msgid "Number of points of the star shape"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:70
+msgid "Inner radius of the star shape in percent"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:75
+msgid "Number of sides of the n-gon shape"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:84
+msgid "Center dot size in pixels"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:88
+msgid "Center dot color (#rrggbb)"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:93
+msgid "Center dot opacity"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:97
+msgid "Center dot rendering mode"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:101
+msgid "Draw a fading trail behind the center dot"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:105
+msgid "Shade color (#rrggbb)"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:110
+msgid "Shade opacity"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:114
+msgid "Mouse cursor while the spotlight is shown"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:118
+msgid "Draw a border around the spotlight"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:122
+msgid "Border color (#rrggbb)"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:127
+msgid "Border width in percent of the spot radius"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:132
+msgid "Border opacity"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:145
+msgid "Magnification filter: smooth, text (edge enhanced) or pixel (nearest)"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:149
+msgid "Shade all monitors, not only the one with the spotlight"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:155
+msgid "Disable the spotlight overlay completely"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:159
+msgid "Saved spotlight presets"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:160
+msgid "Maps a preset name to a dictionary of spotlight key names and values."
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:164
+msgid "Per-device settings"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:165
+msgid ""
+"Maps a device key \"vvvv:pppp\" (hexadecimal vendor and product id) to a "
+"dictionary with the optional entries \"input-seq-interval\" (i), \"timer-"
+"haptic-strength\" (i) and \"input-map\" (a(aa(qqi)uv))."
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:173
+msgid "Start the presentation timer on the next presenter button press"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:178
+msgid "Presentation timer duration in seconds"
+msgstr ""
+
+#: data/org.projecteur.Projecteur.gschema.xml:182
+msgid "Global keyboard shortcut to toggle the spotlight"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:25
+msgid "Battery error"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:26
+msgid "Battery temperature error"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:27
+msgid "Battery charging error"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:36
+msgid "Charging slowly"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:41
+#, javascript-format
+msgid "Battery: %d%% (%s)"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:42
+#, javascript-format
+msgid "Battery: %d%%"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:104
+msgid "Projecteur is not running"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:107
+msgid "Start Projecteur"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:122
+msgid "Show Spotlight"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:137
+#: gnome-shell-extension/indicator.js:243
+msgid "Start Now"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:142
+msgid "Reset Timer"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:146
+msgid "Preferences"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:147
+msgid "Quit Projecteur"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:180
+msgid "Connected Presenter"
+msgid_plural "Connected Presenters"
+msgstr[0] ""
+msgstr[1] ""
+
+#: gnome-shell-extension/indicator.js:184
+msgid "No compatible presenter connected"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:218
+#, javascript-format
+msgid "Preset: %s"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:218
+msgid "Preset: Custom"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:235
+#, javascript-format
+msgid "Running — %s left"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:237
+msgid "Time’s up"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:239
+#, javascript-format
+msgid "Ready — starts on the next button press (%s)"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:241
+#, javascript-format
+msgid "Duration: %s"
+msgstr ""
+
+#: gnome-shell-extension/indicator.js:243
+msgid "Restart"
+msgstr ""
+
+#: src/application.cc:75 src/application.cc:324
+msgid "Projecteur"
+msgstr ""
+
+#: src/application.cc:240
+msgid "Presentation timer finished"
+msgstr ""
+
+#: src/application.cc:241
+msgid "The configured presentation time has elapsed."
+msgstr ""
+
+#: src/application.cc:246
+msgid "Presenter connected"
+msgstr ""
+
+#: src/application.cc:247
+#, no-c-format, c++-format
+msgid "{} is ready."
+msgstr ""
+
+#: src/application.cc:252
+msgid "Presenter disconnected"
+msgstr ""
+
+#: src/application.cc:253
+#, no-c-format, c++-format
+msgid "{} is no longer available."
+msgstr ""
+
+#: src/application.cc:259
+msgid "Presenter access failed"
+msgstr ""
+
+#: src/application.cc:260
+#, no-c-format, c++-format
+msgid ""
+"{} cannot access {}. Check the installed udev rules and device permissions."
+msgstr ""
+
+#: src/application.cc:278
+msgid "Presenter battery problem"
+msgstr ""
+
+#: src/application.cc:279
+#, no-c-format, c++-format
+msgid "{} reported a battery error: {}."
+msgstr ""
+
+#: src/application.cc:283
+msgid "Presenter battery low"
+msgstr ""
+
+#: src/application.cc:284
+#, no-c-format, c++-format
+msgid "{} has {}% battery remaining."
+msgstr ""
+
+#: src/application.cc:333
+msgid ""
+"A virtual laser pointer and live magnifier for presentations with Logitech "
+"Spotlight and other presenter devices."
+msgstr ""
+
+#: src/application.cc:358
+msgid "Contributors"
+msgstr ""
+
+#: src/commandline.cc:113
+msgid "device scan"
+msgstr ""
+
+#: src/commandline.cc:116
+msgid "Error:"
+msgstr ""
+
+#: src/commandline.cc:120
+#, no-c-format, c++-format
+msgid " * Found {} supported device. ({} readable, {} writable)"
+msgid_plural " * Found {} supported devices. ({} readable, {} writable)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/commandline.cc:166
+msgid "Properties"
+msgstr ""
+
+#: src/commandline.cc:202
+msgid "Invalid vendor/productId pair: "
+msgstr ""
+
+#: src/commandline.cc:243
+msgid "Print application version."
+msgstr ""
+
+#: src/commandline.cc:244
+msgid "Print detailed version information."
+msgstr ""
+
+#: src/commandline.cc:245
+msgid "Print device-scan results."
+msgstr ""
+
+#: src/commandline.cc:246
+msgid "List all properties that can be set with -c."
+msgstr ""
+
+#: src/commandline.cc:247
+msgid "Send command/property to a running instance."
+msgstr ""
+
+#: src/commandline.cc:248
+msgid "COMMAND"
+msgstr ""
+
+#: src/commandline.cc:249
+msgid "FILE"
+msgstr ""
+
+#: src/commandline.cc:249
+msgid "Set custom config file."
+msgstr ""
+
+#: src/commandline.cc:251
+msgid ""
+"Additional accepted device; DEVICE = vendorId:productId (hexadecimal ids)."
+msgstr ""
+
+#: src/commandline.cc:251
+msgid "DEVICE"
+msgstr ""
+
+#: src/commandline.cc:252
+msgid "Disable uinput support."
+msgstr ""
+
+#: src/commandline.cc:253
+msgid "Show preferences dialog on start."
+msgstr ""
+
+#: src/commandline.cc:254
+msgid "Hide the panel indicator."
+msgstr ""
+
+#: src/commandline.cc:255
+msgid "Only allow minimizing the dialog."
+msgstr ""
+
+#: src/commandline.cc:256
+msgid "Disable spotlight overlay completely."
+msgstr ""
+
+#: src/commandline.cc:258
+msgid "Virtual laser pointer and live magnifier for presenter devices."
+msgstr ""
+
+#: src/commandline.cc:268
+msgid "Commands"
+msgstr ""
+
+#: src/commandline.cc:268
+msgid "Increase or decrease spot size by N."
+msgstr ""
+
+#: src/commandline.cc:268
+msgid "Turn spotlight on/off or toggle."
+msgstr ""
+
+#: src/commandline.cc:269
+msgid "Send vibrate command to device with intensity,length."
+msgstr ""
+
+#: src/commandline.cc:269
+msgid "Set a preset."
+msgstr ""
+
+#: src/commandline.cc:270
+msgid "Quit the running instance."
+msgstr ""
+
+#: src/commandline.cc:270
+msgid "Show/hide preferences dialog."
+msgstr ""
+
+#: src/commandline.cc:271
+msgid "Set a property, see --list-properties."
+msgstr ""
+
+#: src/commandline.cc:310
+msgid "Command/Properties cannot be an empty string."
+msgstr ""
+
+#: src/commandline.cc:320
+#, no-c-format, c++-format
+msgid "Cannot send commands '{}' - no running application instance found."
+msgstr ""
+
+#: src/device-key-lookup.cc:40 src/device-key-lookup.cc:50
+#, no-c-format
+msgid "Click"
+msgstr ""
+
+#: src/device-key-lookup.cc:41
+#, no-c-format
+msgid "Next"
+msgstr ""
+
+#: src/device-key-lookup.cc:42
+#, no-c-format
+msgid "Back"
+msgstr ""
+
+#: src/device-key-lookup.cc:51
+#, no-c-format
+msgid "Down"
+msgstr ""
+
+#: src/device-key-lookup.cc:52
+#, no-c-format
+msgid "Up"
+msgstr ""
+
+#: src/deviceinput.cc:929
+#, no-c-format
+msgid "Next Hold"
+msgstr ""
+
+#: src/deviceinput.cc:931
+#, no-c-format
+msgid "Back Hold"
+msgstr ""
+
+#: src/deviceinput.cc:933
+#, no-c-format
+msgid "Next Hold Move"
+msgstr ""
+
+#: src/deviceinput.cc:935
+#, no-c-format
+msgid "Back Hold Move"
+msgstr ""
+
+#: src/devicescan.cc:202
+#, no-c-format, c++-format
+msgid "HID device path '{}' does not exist."
+msgstr ""
+
+#: src/devicescan.cc:208
+#, no-c-format, c++-format
+msgid "HID device path '{}': Cannot list files."
+msgstr ""
+
+#: src/settings.cc:40
+msgid "Border-radius (%)"
+msgstr ""
+
+#: src/settings.cc:43
+msgid "Star points"
+msgstr ""
+
+#: src/settings.cc:44
+msgid "Inner radius (%)"
+msgstr ""
+
+#: src/settings.cc:47
+msgid "Sides"
+msgstr ""
+
+#: src/settings.cc:50
+msgid "Circle"
+msgstr ""
+
+#: src/settings.cc:51
+msgid "(Rounded) Square"
+msgstr ""
+
+#: src/settings.cc:52
+msgid "Star"
+msgstr ""
+
+#: src/settings.cc:53
+msgid "N-gon"
+msgstr ""
+
+#: src/ui/devicespage.cc:41
+msgid "Discharging"
+msgstr ""
+
+#: src/ui/devicespage.cc:42
+msgid "Charging"
+msgstr ""
+
+#: src/ui/devicespage.cc:43
+msgid "Almost full"
+msgstr ""
+
+#: src/ui/devicespage.cc:44
+msgid "Full"
+msgstr ""
+
+#: src/ui/devicespage.cc:45
+msgid "Slow charging"
+msgstr ""
+
+#: src/ui/devicespage.cc:46
+msgid "Invalid battery"
+msgstr ""
+
+#: src/ui/devicespage.cc:47
+msgid "Thermal error"
+msgstr ""
+
+#: src/ui/devicespage.cc:48
+msgid "Charging error"
+msgstr ""
+
+#: src/ui/devicespage.cc:80
+msgid "No Presenter Connected"
+msgstr ""
+
+#: src/ui/devicespage.cc:83
+msgid ""
+"Connect a supported presenter. If it does not show up, run “projecteur --"
+"device-scan” in a terminal and check that the udev rules are installed."
+msgstr ""
+
+#: src/ui/devicespage.cc:103
+msgid "Presenter"
+msgstr ""
+
+#: src/ui/devicespage.cc:122
+msgid "Presentation Timer Feedback"
+msgstr ""
+
+#: src/ui/devicespage.cc:124
+msgid ""
+"Vibrates this presenter when the presentation timer finishes. Set to 0% to "
+"disable."
+msgstr ""
+
+#: src/ui/devicespage.cc:129
+msgid "Details"
+msgstr ""
+
+#: src/ui/devicespage.cc:261
+msgid "Completion Vibration Strength"
+msgstr ""
+
+#: src/ui/devicespage.cc:262 src/ui/preferenceswindow.cc:95
+msgid "Percent"
+msgstr ""
+
+#: src/ui/devicespage.cc:271
+msgid "Test"
+msgstr ""
+
+#: src/ui/devicespage.cc:273
+msgid "Vibrate the presenter with this strength"
+msgstr ""
+
+#: src/ui/devicespage.cc:312
+msgid "Name"
+msgstr ""
+
+#: src/ui/devicespage.cc:313
+msgid "Vendor / Product ID"
+msgstr ""
+
+#: src/ui/devicespage.cc:314
+msgid "Bus"
+msgstr ""
+
+#: src/ui/devicespage.cc:315
+msgid "Physical Location"
+msgstr ""
+
+#: src/ui/devicespage.cc:320
+msgid "grabbed"
+msgstr ""
+
+#: src/ui/devicespage.cc:332
+msgid "Battery"
+msgstr ""
+
+#: src/ui/devicespage.cc:332
+#, no-c-format, c++-format
+msgid "{}% ({})"
+msgstr ""
+
+#: src/ui/devicespage.cc:337
+#, no-c-format, c++-format
+msgid "Receiver: {}"
+msgstr ""
+
+#: src/ui/devicespage.cc:340
+#, no-c-format, c++-format
+msgid "Presenter: {}"
+msgstr ""
+
+#: src/ui/devicespage.cc:341
+#, no-c-format, c++-format
+msgid "Protocol version: {}.{}"
+msgstr ""
+
+#: src/ui/devicespage.cc:343
+#, no-c-format, c++-format
+msgid "Firmware: {} {} (build {})"
+msgstr ""
+
+#: src/ui/devicespage.cc:346
+msgid "HID++"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:39
+msgid "Key Sequence"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:40
+msgid "Cycle Presets"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:41 src/ui/preferenceswindow.cc:594
+msgid "Toggle Spotlight"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:42
+msgid "Scroll Horizontal"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:43
+msgid "Scroll Vertical"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:44
+msgid "Volume Control"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:108
+msgid "Button Mapping"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:111
+msgid ""
+"Click an input to record presenter buttons, then choose what they do. "
+"Unmapped buttons keep their default behavior."
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:116
+msgid "Add a new input mapping entry"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:132
+msgid "Input Sequence Interval"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:134
+msgid "Maximum time in milliseconds between buttons of one sequence"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:241
+msgid "No button mappings"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:243
+msgid "All presenter buttons send their default events."
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:265
+msgid "Press presenter buttons…"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:268
+msgid "Recording; click to cancel"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:270
+msgid "Click to record"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:271 src/ui/inputmappingeditor.cc:274
+msgid "Record presenter input"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:287
+msgid "This input sequence is mapped more than once"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:297
+msgid "Special inputs"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:326
+msgid "Action type"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:341
+msgid "Set keys…"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:346
+msgid "Key sequence sent by the virtual keyboard"
+msgstr ""
+
+#: src/ui/inputmappingeditor.cc:364
+msgid "Remove this mapping"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:95
+msgid "Opacity"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:155
+msgid "Projecteur Preferences"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:172
+msgid "Spotlight"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:175
+msgid "Devices"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:177
+msgid "General"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:187
+msgid "_About Projecteur"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:188
+msgid "_Quit"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:191
+msgid "Main Menu"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:198 src/ui/preferenceswindow.cc:618
+#: src/ui/preferenceswindow.cc:734
+msgid "Enable"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:255
+msgid "Spotlight Overlay"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:256
+msgid "Show the spotlight when the presenter pointer moves"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:260
+msgid "Shade All Monitors"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:261
+msgid "Otherwise only the monitor with the spotlight is shaded"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:265
+msgid "Show the spotlight now"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:265
+msgid "Test Spotlight"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:283
+msgid "Cursor shape while the spotlight is shown"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:283
+msgid "Mouse Cursor"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:284
+msgid "Crosshair"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:284
+msgid "Default"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:284
+msgid "Hidden"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:284
+msgid "Pointer"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:291
+msgid "Reset to Defaults"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:304
+msgid "Presets"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:304
+msgid "Store and recall complete spotlight setups."
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:307
+msgid "Preset"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:323
+msgid "Save the current spotlight settings as a new preset"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:330
+msgid "Delete the selected preset"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:356
+msgid "Custom"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:375
+msgid "Save Preset"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:376
+msgid "Save the current spotlight settings as a preset."
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:377
+msgid "_Cancel"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:377
+msgid "_Save"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:385 src/ui/preferenceswindow.cc:397
+msgid "New Preset"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:420
+msgid "Shape"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:422
+msgid "Percent of the screen height"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:422 src/ui/preferenceswindow.cc:493
+msgid "Size"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:433
+msgid "Type"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:446
+msgid "Degrees"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:446
+msgid "Rotation"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:475
+msgid "Effects"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:478
+msgid "Darken the screen around the spotlight"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:478
+msgid "Shade"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:480 src/ui/preferenceswindow.cc:497
+#: src/ui/preferenceswindow.cc:508
+msgid "Color"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:485
+msgid "Laser Dot"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:485
+msgid "Show a dot in the spotlight center"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:487
+msgid "Appearance"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:487
+msgid "Diffuse"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:487
+msgid "Solid"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:490
+msgid "Leave a short fading trail"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:490
+msgid "Trail"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:493
+msgid "Pixels"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:502
+msgid "Border"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:502
+msgid "Outline the spotlight"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:503
+msgid "Percent of the spot size"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:503
+msgid "Width"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:513
+msgid "Magnify the content inside the spotlight"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:513
+msgid "Zoom"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:515
+msgid "Level"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:515
+msgid "Magnification factor"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:520
+msgid "Mode"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:521
+msgid "Pixel perfect"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:521
+msgid "Smooth (images)"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:521
+msgid "Text and UI"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:536
+msgid "Presentation Timer"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:537
+msgid "Compatible presenters vibrate when the time is up."
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:538
+msgid "Start on Next Slide"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:539
+msgid "Start the countdown with the next presenter button press"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:543
+msgid "Duration"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:543
+msgid "Minutes"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:559
+msgid "Timer"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:562
+msgid "Start or restart the timer"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:571
+msgid "Reset the timer"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:589
+msgid "Keyboard Shortcut"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:590
+msgid ""
+"More actions can be bound to custom shortcuts in GNOME Settings with the "
+"command “gapplication action org.projecteur.Projecteur ACTION”, where ACTION "
+"is one of toggle-spotlight, next-preset, previous-preset, restart-timer, "
+"reset-timer or preferences."
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:595
+msgid "Set…"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:613
+msgid "GNOME Shell Extension"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:614
+msgid ""
+"The spotlight overlay, live zoom and the panel menu are provided by the "
+"Projecteur GNOME Shell extension."
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:617
+msgid "Projecteur Extension"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:637
+#, no-c-format, c++-format
+msgid "Waiting for the next slide · {}"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:638
+#, no-c-format, c++-format
+msgid "Stopped · {}"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:640
+#, no-c-format, c++-format
+msgid "Running · {} remaining"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:641
+msgid "Time is up"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:650 src/ui/preferenceswindow.cc:724
+msgid "Disabled"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:709
+msgid "GNOME Shell is not running"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:710
+msgid "The spotlight overlay requires GNOME Shell."
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:712
+msgid "Not installed, or installed after you logged in"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:713
+msgid ""
+"The Projecteur GNOME Shell extension is not loaded. Log out and back in "
+"after installing Projecteur."
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:716
+msgid "Enabled"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:718
+msgid "Error"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:719
+msgid "The Projecteur GNOME Shell extension reported an error."
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:721
+msgid "Not compatible with this GNOME Shell version"
+msgstr ""
+
+#: src/ui/preferenceswindow.cc:725
+msgid ""
+"The Projecteur GNOME Shell extension is disabled, the spotlight cannot be "
+"shown."
+msgstr ""
+
+#: src/ui/shortcutdialog.cc:122
+msgid "Press keys…"
+msgstr ""
+
+#: src/ui/shortcutdialog.cc:253
+msgid "Set Key Sequence"
+msgstr ""
+
+#: src/ui/shortcutdialog.cc:253
+msgid "Set Shortcut"
+msgstr ""
+
+#: src/ui/shortcutdialog.cc:267
+msgid "Press the keyboard shortcut that toggles the spotlight."
+msgstr ""
+
+#: src/ui/shortcutdialog.cc:268
+msgid ""
+"Press up to four key combinations that the presenter button should send."
+msgstr ""
+
+#: src/ui/shortcutdialog.cc:279
+msgid "Press Esc to cancel or Backspace to clear."
+msgstr ""
+
+#: src/ui/shortcutdialog.cc:298
+msgid "Use this key combination"
+msgstr ""
+
+#: src/ui/shortcutdialog.cc:306
+msgid "Clear"
+msgstr ""
+
+#: src/ui/shortcutdialog.cc:310
+msgid "Set"
+msgstr ""

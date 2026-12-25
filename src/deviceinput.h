@@ -1,67 +1,42 @@
-// This file is part of Projecteur - https://github.com/jahnf/projecteur
+// This file is part of Projecteur - https://github.com/gbin/Projecteur
 // - See LICENSE.md and README.md
 #pragma once
 
+#include <compare>
+#include <cstdint>
+#include <format>
+#include <map>
 #include <memory>
+#include <span>
+#include <string>
 #include <vector>
 
-#include <QDataStream>
-#include <QKeySequence>
-#include <QObject>
+#include <glibmm/variant.h>
+#include <sigc++/sigc++.h>
+
+struct input_event;
+
+namespace projecteur {
 
 class VirtualDevice;
-class QTimer;
 
 // -------------------------------------------------------------------------------------------------
 /// This is basically the input_event struct from linux/input.h without the time member
 struct DeviceInputEvent
 {
   DeviceInputEvent() = default;
-  DeviceInputEvent(uint16_t type, uint16_t code, int32_t value) : type(type), code(code), value(value) {}
-  DeviceInputEvent(const struct input_event& ie);
-  DeviceInputEvent(const DeviceInputEvent&) = default;
-  DeviceInputEvent(DeviceInputEvent&&) = default;
+  constexpr DeviceInputEvent(uint16_t type, uint16_t code, int32_t value)
+    : type(type), code(code), value(value) {}
+  DeviceInputEvent(const struct input_event& ie); // NOLINT(google-explicit-constructor)
 
-  DeviceInputEvent& operator=(const DeviceInputEvent&) = default;
-  DeviceInputEvent& operator=(DeviceInputEvent&&) = default;
+  uint16_t type = 0;
+  uint16_t code = 0;
+  int32_t value = 0;
 
-  uint16_t type;
-  uint16_t code;
-  int32_t  value;
-
-  bool operator==(const DeviceInputEvent& o) const;
-  bool operator!=(const DeviceInputEvent& o) const;
+  friend auto operator<=>(const DeviceInputEvent&, const DeviceInputEvent&) = default;
+  friend bool operator==(const DeviceInputEvent&, const DeviceInputEvent&) = default;
   bool operator==(const struct input_event& o) const;
-  bool operator<(const DeviceInputEvent& o) const;
-  bool operator<(const struct input_event& o) const;
 };
-
-// -------------------------------------------------------------------------------------------------
-QDataStream& operator<<(QDataStream& s, const DeviceInputEvent& die);
-QDataStream& operator>>(QDataStream& s, DeviceInputEvent& die);
-
-// -------------------------------------------------------------------------------------------------
-template<typename T>
-QDataStream& operator<<(QDataStream& s, const std::vector<T>& container)
-{
-  s << quint32(container.size());
-  for (const auto& item : container) {
-    s << item;
-  }
-  return s;
-}
-
-template<typename T>
-QDataStream& operator>>(QDataStream& s, std::vector<T>& container)
-{
-  quint32 size{};
-  s >> size;
-  container.resize(size);
-  for (quint64 i = 0; i < size; ++i) {
-    s >> container[i];
-  }
-  return s;
-}
 
 // -------------------------------------------------------------------------------------------------
 /// KeyEvent is a sequence of DeviceInputEvent.
@@ -69,11 +44,9 @@ using KeyEvent = std::vector<DeviceInputEvent>;
 
 /// KeyEventSequence is a sequence of KeyEvents.
 using KeyEventSequence = std::vector<KeyEvent>;
-Q_DECLARE_METATYPE(KeyEventSequence);
 
-// -------------------------------------------------------------------------------------------------
-QDebug operator<<(QDebug debug, const DeviceInputEvent &ie);
-QDebug operator<<(QDebug debug, const KeyEvent &ke);
+/// e.g. "[{1, 28, 1},{0, 0, 0},]" - for debug output.
+[[nodiscard]] std::string toString(const KeyEvent& ke);
 
 // -------------------------------------------------------------------------------------------------
 // Some inputs from Logitech Spotlight device (like Next Hold and Back Hold events) are not a valid
@@ -84,23 +57,26 @@ QDebug operator<<(QDebug debug, const KeyEvent &ke);
 namespace SpecialKeys
 {
   enum class Key : uint16_t {
-    NextHold = 0x0e10,
-    BackHold = 0x0e11,
+    NextHold     = 0x0e10,
+    BackHold     = 0x0e11,
     NextHoldMove = 0x0ff0,
     BackHoldMove = 0x0ff1,
   };
 
   struct SpecialKeyEventSeqInfo {
-    QString name;
+    std::string name; ///< translated display name
     KeyEventSequence keyEventSeq;
   };
 
   const SpecialKeyEventSeqInfo& logitechSpotlightHoldMove(const KeyEventSequence& inputSequence);
   const SpecialKeyEventSeqInfo& eventSequenceInfo(SpecialKeys::Key key);
   const std::map<Key, SpecialKeyEventSeqInfo>& keyEventSequenceMap();
-}
+} // namespace SpecialKeys
 
 // -------------------------------------------------------------------------------------------------
+/// A keyboard shortcut sequence (up to 4 key combinations) that can be emitted on the virtual
+/// keyboard. It stores a display label per key combination (e.g. "Ctrl+Alt+T", produced by the
+/// UI from GTK accelerators) and the native evdev events to emit.
 class NativeKeySequence
 {
 public:
@@ -116,39 +92,33 @@ public:
     RightMeta   = 1 << 7,
   };
 
-  NativeKeySequence();
-  NativeKeySequence(NativeKeySequence&&) = default;
-  NativeKeySequence(const NativeKeySequence&) = default;
+  static constexpr size_t MaxKeyCount = 4;
 
-  NativeKeySequence(const std::vector<int>& qtKeys,
-                    std::vector<uint16_t>&& nativeModifiers,
-                    KeyEventSequence&& kes);
+  NativeKeySequence() = default;
+  /// @param keyLabels      display label per key combination, an empty label is derived from
+  ///                       the native modifiers (for modifier-only combinations like "Super")
+  /// @param nativeModifiers Modifier bit set per key combination
+  /// @param kes            native key events (press + release event per key combination)
+  NativeKeySequence(std::vector<std::string> keyLabels, std::vector<uint16_t> nativeModifiers,
+                    KeyEventSequence kes);
 
-  NativeKeySequence& operator=(NativeKeySequence&&) = default;
-  NativeKeySequence& operator=(const NativeKeySequence&) = default;
-  bool operator==(const NativeKeySequence& other) const;
-  bool operator!=(const NativeKeySequence& other) const;
+  friend bool operator==(const NativeKeySequence&, const NativeKeySequence&) = default;
 
-  void swap(NativeKeySequence& other);
-  int count() const;
-  bool empty() const { return count() == 0; }
-  const auto& keySequence() const { return m_keySequence; }
-  const auto& nativeSequence() const { return m_nativeSequence; }
-  QString toString() const;
+  void swap(NativeKeySequence& other) noexcept;
+  [[nodiscard]] size_t count() const;
+  [[nodiscard]] bool empty() const { return count() == 0; }
+  [[nodiscard]] const std::vector<std::string>& keyLabels() const { return m_keyLabels; }
+  [[nodiscard]] const KeyEventSequence& nativeSequence() const { return m_nativeSequence; }
+  [[nodiscard]] const std::vector<uint16_t>& nativeModifiers() const { return m_nativeModifiers; }
+  /// Human readable representation, e.g. "Ctrl+C, Ctrl+V"
+  [[nodiscard]] std::string toString() const;
 
   void clear();
 
-  friend QDataStream& operator>>(QDataStream& s, NativeKeySequence& ks) {
-    return s >> ks.m_keySequence >> ks.m_nativeSequence >> ks.m_nativeModifiers;
-  }
-
-  friend QDataStream& operator<<(QDataStream& s, const NativeKeySequence& ks) {
-    return s << ks.m_keySequence << ks.m_nativeSequence << ks.m_nativeModifiers;
-  }
-
-  static QString toString(int qtKey, uint16_t nativeModifiers);
-  static QString toString(const std::vector<int>& qtKey,
-                          const std::vector<uint16_t>& nativeModifiers);
+  /// Label for a single key combination, e.g. ("T", LeftCtrl|LeftAlt) -> "Ctrl+Alt+T".
+  [[nodiscard]] static std::string toString(const std::string& keyLabel, uint16_t nativeModifiers);
+  /// Label for a modifier set only, e.g. LeftCtrl|LeftShift -> "Ctrl+Shift".
+  [[nodiscard]] static std::string modifiersToString(uint16_t nativeModifiers);
 
   struct predefined {
     static const NativeKeySequence& altTab();
@@ -157,16 +127,15 @@ public:
   };
 
 private:
-  QKeySequence m_keySequence;
+  std::vector<std::string> m_keyLabels;
   KeyEventSequence m_nativeSequence;
   std::vector<uint16_t> m_nativeModifiers;
 };
-Q_DECLARE_METATYPE(NativeKeySequence)
 
 // -------------------------------------------------------------------------------------------------
 struct Action
 {
-  enum class Type {
+  enum class Type : uint32_t {
     KeySequence = 1,
     CyclePresets = 2,
     ToggleSpotlight = 3,
@@ -177,24 +146,29 @@ struct Action
 
   virtual ~Action() = default;
 
-  virtual Type type() const = 0;
-  virtual QDataStream& save(QDataStream&) const = 0;
-  virtual QDataStream& load(QDataStream&) = 0;
-  virtual bool empty() const = 0;
+  [[nodiscard]] virtual Type type() const = 0;
+  [[nodiscard]] virtual bool empty() const = 0;
+  /// Serialized action data (the `v` of an input map entry).
+  [[nodiscard]] virtual Glib::VariantBase toVariant() const;
+  /// Load action data, returns false for malformed data.
+  virtual bool loadVariant(const Glib::VariantBase& data);
+
+  /// Create an action of the given type with default data (nullptr for unknown types).
+  [[nodiscard]] static std::shared_ptr<Action> create(Type type);
 };
 
 // -------------------------------------------------------------------------------------------------
-const char* toString(Action::Type at, bool withClass = true);
+[[nodiscard]] const char* toString(Action::Type at, bool withClass = true);
 
 // -------------------------------------------------------------------------------------------------
 struct KeySequenceAction : public Action
 {
   KeySequenceAction() = default;
-  KeySequenceAction(const NativeKeySequence& ks) : keySequence(ks) {}
+  explicit KeySequenceAction(NativeKeySequence ks) : keySequence(std::move(ks)) {}
   Type type() const override { return Type::KeySequence; }
-  QDataStream& save(QDataStream& s) const override { return s << keySequence; }
-  QDataStream& load(QDataStream& s) override { return s >> keySequence; }
   bool empty() const override { return keySequence.empty(); }
+  Glib::VariantBase toVariant() const override;
+  bool loadVariant(const Glib::VariantBase& data) override;
   bool operator==(const KeySequenceAction& o) const { return keySequence == o.keySequence; }
 
   NativeKeySequence keySequence;
@@ -204,61 +178,46 @@ struct KeySequenceAction : public Action
 struct CyclePresetsAction : public Action
 {
   Type type() const override { return Type::CyclePresets; }
-  QDataStream& save(QDataStream& s) const override { return s << placeholder; }
-  QDataStream& load(QDataStream& s) override { return s >> placeholder; }
   bool empty() const override { return false; }
   bool operator==(const CyclePresetsAction&) const { return true; }
-  bool placeholder = false;
 };
 
 // -------------------------------------------------------------------------------------------------
 struct ToggleSpotlightAction : public Action
 {
   Type type() const override { return Type::ToggleSpotlight; }
-  QDataStream& save(QDataStream& s) const override { return s << placeholder; }
-  QDataStream& load(QDataStream& s) override { return s >> placeholder; }
   bool empty() const override { return false; }
   bool operator==(const ToggleSpotlightAction&) const { return true; }
-  bool placeholder = false;
 };
 
 // -------------------------------------------------------------------------------------------------
 struct ScrollHorizontalAction : public Action
 {
   Type type() const override { return Type::ScrollHorizontal; }
-  QDataStream& save(QDataStream& s) const override { return s << placeholder; }
-  QDataStream& load(QDataStream& s) override { return s >> placeholder; }
   bool empty() const override { return false; }
   bool operator==(const ScrollHorizontalAction&) const { return true; }
-  bool placeholder = false;
 
-  int param = 0;
+  int param = 0; ///< runtime value, not serialized
 };
 
 // -------------------------------------------------------------------------------------------------
 struct ScrollVerticalAction : public Action
 {
   Type type() const override { return Type::ScrollVertical; }
-  QDataStream& save(QDataStream& s) const override { return s << placeholder; }
-  QDataStream& load(QDataStream& s) override { return s >> placeholder; }
   bool empty() const override { return false; }
   bool operator==(const ScrollVerticalAction&) const { return true; }
-  bool placeholder = false;
 
-  int param = 0;
+  int param = 0; ///< runtime value, not serialized
 };
 
 // -------------------------------------------------------------------------------------------------
 struct VolumeControlAction : public Action
 {
   Type type() const override { return Type::VolumeControl; }
-  QDataStream& save(QDataStream& s) const override { return s << placeholder; }
-  QDataStream& load(QDataStream& s) override { return s >> placeholder; }
   bool empty() const override { return false; }
   bool operator==(const VolumeControlAction&) const { return true; }
-  bool placeholder = false;
 
-  int param = 0;
+  int param = 0; ///< runtime value, not serialized
 };
 
 // -------------------------------------------------------------------------------------------------
@@ -266,7 +225,7 @@ namespace GlobalActions {
   std::shared_ptr<ScrollHorizontalAction> scrollHorizontal();
   std::shared_ptr<ScrollVerticalAction> scrollVertical();
   std::shared_ptr<VolumeControlAction> volumeControl();
-}
+} // namespace GlobalActions
 
 // -------------------------------------------------------------------------------------------------
 struct MappedAction
@@ -274,25 +233,29 @@ struct MappedAction
   bool operator==(const MappedAction& o) const;
   std::shared_ptr<Action> action;
 };
-QDataStream& operator>>(QDataStream& s, MappedAction& mia);
-QDataStream& operator<<(QDataStream& s, const MappedAction& mia);
-Q_DECLARE_METATYPE(MappedAction);
 
 // -------------------------------------------------------------------------------------------------
-class InputMapConfig : public std::map<KeyEventSequence, MappedAction>{};
+class InputMapConfig : public std::map<KeyEventSequence, MappedAction> {};
+
+/// Serialize an input map configuration, GVariant type "a(aa(qqi)uv)": an array of
+/// (device key event sequence, action type, action data).
+[[nodiscard]] Glib::VariantBase toVariant(const InputMapConfig& config);
+/// Deserialize an input map configuration. Tolerant: malformed entries are skipped.
+[[nodiscard]] InputMapConfig inputMapConfigFromVariant(const Glib::VariantBase& v);
+
+/// GVariant type string of a serialized InputMapConfig.
+inline constexpr const char* InputMapConfigVariantType = "a(aa(qqi)uv)";
 
 // -------------------------------------------------------------------------------------------------
-class InputMapper : public QObject
+class InputMapper : public sigc::trackable
 {
-  Q_OBJECT
-
 public:
-  InputMapper(
-    std::shared_ptr<VirtualDevice> virtualMouse,
-    std::shared_ptr<VirtualDevice> virtualKeyboard,
-    QObject* parent = nullptr);
-
+  InputMapper(std::shared_ptr<VirtualDevice> virtualMouse,
+              std::shared_ptr<VirtualDevice> virtualKeyboard);
   ~InputMapper();
+
+  InputMapper(const InputMapper&) = delete;
+  InputMapper& operator=(const InputMapper&) = delete;
 
   void resetState(); // Reset any stored sequence state.
 
@@ -300,36 +263,48 @@ public:
   void addEvents(const struct input_event input_events[], size_t num);
   void addEvents(const KeyEvent& key_events);
 
-  bool recordingMode() const;
+  [[nodiscard]] bool recordingMode() const;
   void setRecordingMode(bool recording);
 
-  int keyEventInterval() const;
+  [[nodiscard]] int keyEventInterval() const;
   void setKeyEventInterval(int interval);
 
   using SpecialMoveInputs = std::vector<SpecialKeys::SpecialKeyEventSeqInfo>;
-  const SpecialMoveInputs& specialMoveInputs();
+  [[nodiscard]] const SpecialMoveInputs& specialMoveInputs() const;
   void setSpecialMoveInputs(SpecialMoveInputs moveInputs);
 
-  std::shared_ptr<VirtualDevice> virtualMouse() const;
-  std::shared_ptr<VirtualDevice> virtualKeyboard() const;
-  bool hasVirtualDevice() const;
+  [[nodiscard]] std::shared_ptr<VirtualDevice> virtualMouse() const;
+  [[nodiscard]] std::shared_ptr<VirtualDevice> virtualKeyboard() const;
+  [[nodiscard]] bool hasVirtualDevice() const;
 
   void setConfiguration(const InputMapConfig& config);
   void setConfiguration(InputMapConfig&& config);
-  const InputMapConfig& configuration() const;
+  [[nodiscard]] const InputMapConfig& configuration() const;
 
-signals:
-  void configurationChanged();
-  void recordingModeChanged(bool recording);
-  void keyEventRecorded(const KeyEvent&);
-  // Right before first key event recorded:
-  void recordingStarted();
-  // After key sequence interval timer timeout or max sequence length reached
-  void recordingFinished(bool canceled); // canceled if recordingMode was set to false instead of interval time out
-
-  void actionMapped(std::shared_ptr<Action> action);
+  // --- signals
+  sigc::signal<void()> configurationChanged;
+  sigc::signal<void(bool)> recordingModeChanged;
+  sigc::signal<void(const KeyEvent&)> keyEventRecorded;
+  /// Right before first key event recorded
+  sigc::signal<void()> recordingStarted;
+  /// After key sequence interval timer timeout or max sequence length reached.
+  /// `canceled` is true if recordingMode was set to false instead of interval time out.
+  sigc::signal<void(bool canceled)> recordingFinished;
+  sigc::signal<void(const std::shared_ptr<Action>&)> actionMapped;
 
 private:
   struct Impl;
   std::unique_ptr<Impl> impl;
+};
+
+} // namespace projecteur
+
+// -------------------------------------------------------------------------------------------------
+template <>
+struct std::formatter<projecteur::DeviceInputEvent> : std::formatter<std::string_view>
+{
+  auto format(const projecteur::DeviceInputEvent& ie, std::format_context& ctx) const
+  {
+    return std::format_to(ctx.out(), "{{{}, {}, {}}}", ie.type, ie.code, ie.value);
+  }
 };

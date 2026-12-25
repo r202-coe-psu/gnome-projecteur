@@ -1,31 +1,35 @@
-// This file is part of Projecteur - https://github.com/jahnf/projecteur
+// This file is part of Projecteur - https://github.com/gbin/Projecteur
 // - See LICENSE.md and README.md
 #pragma once
 
 #include "device-defs.h"
 
-#include <QMetaType>
-#include <QStringList>
-
+#include <cstdint>
+#include <string>
 #include <vector>
-#include <tuple>
+
+namespace projecteur {
 
 // -------------------------------------------------------------------------------------------------
 struct SupportedDevice
 {
-  quint16 vendorId;
-  quint16 productId;
+  uint16_t vendorId = 0;
+  uint16_t productId = 0;
   bool isBluetooth = false;
-  QString name = {};
+  std::string name = {};
 };
 
+/// Defined in the generated extra-devices.cc (see devices.conf).
+[[nodiscard]] bool isExtraDeviceSupported(uint16_t vendorId, uint16_t productId);
+[[nodiscard]] std::string getExtraDeviceName(uint16_t vendorId, uint16_t productId);
+
 // -------------------------------------------------------------------------------------------------
-namespace DeviceScan
-{
+namespace DeviceScan {
+
   struct SubDevice { // Structure for device scan results
     enum class Type : uint8_t { Unknown, Event, Hidraw };
-    QString deviceFile;
-    QString phys;
+    std::string deviceFile;
+    std::string phys;
     Type type = Type::Unknown;
     bool hasRelativeEvents = false;
     bool deviceReadable = false;
@@ -33,20 +37,22 @@ namespace DeviceScan
   };
 
   struct Device { // Structure for device scan results
-    const QString& getName() const { return userName.size() ? userName : name; }
-    QString name;
-    QString userName;
+    [[nodiscard]] const std::string& getName() const { return userName.empty() ? name : userName; }
+    std::string name;
+    std::string userName;
     DeviceId id;
     std::vector<SubDevice> subDevices;
   };
 
   struct ScanResult {
     std::vector<Device> devices;
-    quint16 numDevicesReadable = 0;
-    quint16 numDevicesWritable = 0;
-    QStringList errorMessages;
+    uint16_t numDevicesReadable = 0;
+    uint16_t numDevicesWritable = 0;
+    std::vector<std::string> errorMessages;
   };
 
   /// Scan for supported devices and check if they are accessible
-  ScanResult getDevices(const std::vector<SupportedDevice>& additionalDevices = {});
-}
+  [[nodiscard]] ScanResult getDevices(const std::vector<SupportedDevice>& additionalDevices = {});
+
+} // namespace DeviceScan
+} // namespace projecteur

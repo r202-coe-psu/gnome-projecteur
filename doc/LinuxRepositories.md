@@ -33,6 +33,8 @@ support schedules are controlled by the respective maintainers:
 - [Arch User Repository](https://aur.archlinux.org/packages?K=projecteur)
 - [openSUSE Software](https://software.opensuse.org/search?baseproject=ALL&q=projecteur)
 
-Check that a downstream package is the Plasma 6 / Wayland edition before
-installing it. The older Qt 5 edition remains available from the
+Check that a downstream package is the GNOME (GTK 4) edition before installing
+it. The KDE Plasma 6 edition remains available from the
+[`develop`](https://github.com/gbin/Projecteur/tree/develop) history before the
+GNOME port, and the older Qt 5 edition from the
 [`legacy/qt5`](https://github.com/gbin/Projecteur/tree/legacy/qt5) branch.

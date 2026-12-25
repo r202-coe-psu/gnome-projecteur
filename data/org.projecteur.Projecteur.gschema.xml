@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Projecteur settings. Shared by the projecteur application (C++) and the
+  Projecteur GNOME Shell extension (overlay + panel menu).
+
+  Keys listed in the "spotlight" section form a spotlight preset: saving a preset copies
+  their current values into the `presets` dictionary, loading a preset writes them back.
+-->
+<schemalist gettext-domain="projecteur">
+
+  <enum id="org.projecteur.Projecteur.DotMode">
+    <value nick="solid" value="0"/>
+    <value nick="diffuse" value="1"/>
+  </enum>
+
+  <enum id="org.projecteur.Projecteur.ZoomMode">
+    <value nick="smooth" value="0"/>
+    <value nick="text" value="1"/>
+    <value nick="pixel" value="2"/>
+  </enum>
+
+  <enum id="org.projecteur.Projecteur.SpotShape">
+    <value nick="circle" value="0"/>
+    <value nick="square" value="1"/>
+    <value nick="star" value="2"/>
+    <value nick="ngon" value="3"/>
+  </enum>
+
+  <enum id="org.projecteur.Projecteur.Cursor">
+    <value nick="hidden" value="0"/>
+    <value nick="default" value="1"/>
+    <value nick="crosshair" value="2"/>
+    <value nick="pointer" value="3"/>
+  </enum>
+
+  <schema id="org.projecteur.Projecteur" path="/org/projecteur/Projecteur/">
+
+    <!-- ===================== spotlight (preset) keys ===================== -->
+    <key name="show-spot-shade" type="b">
+      <default>true</default>
+      <summary>Shade the screen outside of the spotlight</summary>
+    </key>
+    <key name="spot-size" type="i">
+      <range min="5" max="100"/>
+      <default>32</default>
+      <summary>Spotlight size in percent of the screen height</summary>
+    </key>
+    <key name="spot-shape" enum="org.projecteur.Projecteur.SpotShape">
+      <default>'circle'</default>
+      <summary>Spotlight shape</summary>
+    </key>
+    <key name="spot-rotation" type="d">
+      <range min="0.0" max="360.0"/>
+      <default>0.0</default>
+      <summary>Spotlight rotation in degrees (ignored for the circle shape)</summary>
+    </key>
+    <key name="shape-square-radius" type="i">
+      <range min="0" max="100"/>
+      <default>20</default>
+      <summary>Corner radius of the square shape in percent</summary>
+    </key>
+    <key name="shape-star-points" type="i">
+      <range min="3" max="100"/>
+      <default>5</default>
+      <summary>Number of points of the star shape</summary>
+    </key>
+    <key name="shape-star-inner-radius" type="i">
+      <range min="5" max="100"/>
+      <default>50</default>
+      <summary>Inner radius of the star shape in percent</summary>
+    </key>
+    <key name="shape-ngon-sides" type="i">
+      <range min="3" max="100"/>
+      <default>3</default>
+      <summary>Number of sides of the n-gon shape</summary>
+    </key>
+    <key name="show-center-dot" type="b">
+      <default>false</default>
+      <summary>Show a dot in the spotlight center</summary>
+    </key>
+    <key name="dot-size" type="i">
+      <range min="3" max="100"/>
+      <default>5</default>
+      <summary>Center dot size in pixels</summary>
+    </key>
+    <key name="dot-color" type="s">
+      <default>'#ff0000'</default>
+      <summary>Center dot color (#rrggbb)</summary>
+    </key>
+    <key name="dot-opacity" type="d">
+      <range min="0.0" max="1.0"/>
+      <default>0.8</default>
+      <summary>Center dot opacity</summary>
+    </key>
+    <key name="dot-mode" enum="org.projecteur.Projecteur.DotMode">
+      <default>'solid'</default>
+      <summary>Center dot rendering mode</summary>
+    </key>
+    <key name="dot-trail-enabled" type="b">
+      <default>false</default>
+      <summary>Draw a fading trail behind the center dot</summary>
+    </key>
+    <key name="shade-color" type="s">
+      <default>'#222222'</default>
+      <summary>Shade color (#rrggbb)</summary>
+    </key>
+    <key name="shade-opacity" type="d">
+      <range min="0.0" max="1.0"/>
+      <default>0.3</default>
+      <summary>Shade opacity</summary>
+    </key>
+    <key name="cursor" enum="org.projecteur.Projecteur.Cursor">
+      <default>'hidden'</default>
+      <summary>Mouse cursor while the spotlight is shown</summary>
+    </key>
+    <key name="show-border" type="b">
+      <default>true</default>
+      <summary>Draw a border around the spotlight</summary>
+    </key>
+    <key name="border-color" type="s">
+      <default>'#73d216'</default>
+      <summary>Border color (#rrggbb)</summary>
+    </key>
+    <key name="border-size" type="i">
+      <range min="0" max="100"/>
+      <default>4</default>
+      <summary>Border width in percent of the spot radius</summary>
+    </key>
+    <key name="border-opacity" type="d">
+      <range min="0.0" max="1.0"/>
+      <default>0.8</default>
+      <summary>Border opacity</summary>
+    </key>
+    <key name="zoom-enabled" type="b">
+      <default>false</default>
+      <summary>Magnify the content inside the spotlight</summary>
+    </key>
+    <key name="zoom-factor" type="d">
+      <range min="1.5" max="20.0"/>
+      <default>2.0</default>
+      <summary>Magnification factor</summary>
+    </key>
+    <key name="zoom-mode" enum="org.projecteur.Projecteur.ZoomMode">
+      <default>'smooth'</default>
+      <summary>Magnification filter: smooth, text (edge enhanced) or pixel (nearest)</summary>
+    </key>
+    <key name="multi-screen-overlay" type="b">
+      <default>false</default>
+      <summary>Shade all monitors, not only the one with the spotlight</summary>
+    </key>
+
+    <!-- ===================== application keys ===================== -->
+    <key name="overlay-disabled" type="b">
+      <default>false</default>
+      <summary>Disable the spotlight overlay completely</summary>
+    </key>
+    <key name="presets" type="a{sa{sv}}">
+      <default>{}</default>
+      <summary>Saved spotlight presets</summary>
+      <description>Maps a preset name to a dictionary of spotlight key names and values.</description>
+    </key>
+    <key name="device-settings" type="a{sa{sv}}">
+      <default>{}</default>
+      <summary>Per-device settings</summary>
+      <description>
+        Maps a device key "vvvv:pppp" (hexadecimal vendor and product id) to a dictionary with
+        the optional entries "input-seq-interval" (i), "timer-haptic-strength" (i) and
+        "input-map" (a(aa(qqi)uv)).
+      </description>
+    </key>
+    <key name="presentation-timer-enabled" type="b">
+      <default>false</default>
+      <summary>Start the presentation timer on the next presenter button press</summary>
+    </key>
+    <key name="presentation-timer-duration-seconds" type="i">
+      <range min="1" max="86400"/>
+      <default>900</default>
+      <summary>Presentation timer duration in seconds</summary>
+    </key>
+    <key name="toggle-spotlight-shortcut" type="as">
+      <default>[]</default>
+      <summary>Global keyboard shortcut to toggle the spotlight</summary>
+    </key>
+  </schema>
+</schemalist>

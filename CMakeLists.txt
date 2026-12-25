@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.25)
 
 # Set the default build type to release
 if( NOT CMAKE_BUILD_TYPE )
@@ -16,190 +16,137 @@ endif()
 
 project(Projecteur VERSION "${PROJECTEUR_RELEASE_VERSION}" LANGUAGES C CXX)
 
-add_compile_options(-Wall -Wextra -Werror)
-#set(CMAKE_CXX_CLANG_TIDY clang-tidy-12)
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-find_package(ECM 6.7 REQUIRED NO_MODULE)
-list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
-include(KDEInstallDirs6)
-include(ECMQtDeclareLoggingCategory)
-find_package(QtWaylandScanner REQUIRED)
-
+include(GNUInstallDirs)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/modules")
 include(GitVersion)
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_AUTOMOC ON)
+set(PROJECTEUR_APPLICATION_ID "org.projecteur.Projecteur")
+set(PROJECTEUR_EXTENSION_UUID "projecteur@gbin.github.com")
+set(GETTEXT_PACKAGE "projecteur")
 
-find_package(Qt6 6.10 REQUIRED COMPONENTS Core DBus Gui Quick ShaderTools WaylandClient Widgets)
-find_package(KF6 6.7 REQUIRED COMPONENTS Config ConfigWidgets CoreAddons DBusAddons GlobalAccel I18n
-                                        Notifications Package KirigamiPlatform WidgetsAddons WindowSystem XmlGui)
-find_package(KPipeWire 6.7 REQUIRED)
-find_package(Plasma 6.7 REQUIRED)
-find_package(LayerShellQt 6.7 REQUIRED)
-message(STATUS "Using Qt version: ${Qt6_VERSION}")
+# Dependencies
+#---------------------------------------------------------------------------------------------------
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(GIOMM REQUIRED IMPORTED_TARGET giomm-2.68>=2.78 sigc++-3.0>=3.6)
+pkg_check_modules(GTKMM REQUIRED IMPORTED_TARGET gtkmm-4.0>=4.14)
+pkg_check_modules(ADWAITA REQUIRED IMPORTED_TARGET libadwaita-1>=1.6)
+find_program(GLIB_COMPILE_RESOURCES glib-compile-resources REQUIRED)
+find_program(GLIB_COMPILE_SCHEMAS glib-compile-schemas REQUIRED)
+find_program(MSGFMT_EXECUTABLE msgfmt)
 
-qt6_add_resources(RESOURCES qml/qml.qrc resources.qrc)
+option(WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
+set(PROJECTEUR_WARNINGS -Wall -Wextra -Wpedantic -Wshadow=local -Wnon-virtual-dtor
+                        -Wold-style-cast -Wcast-align -Woverloaded-virtual -Wnull-dereference)
+if(WARNINGS_AS_ERRORS)
+  list(APPEND PROJECTEUR_WARNINGS -Werror)
+endif()
 
-add_executable(projecteur
-  src/main.cc                  src/enum-helper.h
-  src/actiondelegate.cc        src/actiondelegate.h
+# Supported extra devices (devices.conf) -> generated source + udev rules
+#---------------------------------------------------------------------------------------------------
+set(idRegex "0x([0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F])")
+set(lineRegex "^[ \t]*${idRegex}[ \t]*,[ \t]*${idRegex}[ \t]*,[ \t]*(usb|bt)[ \t]*,[ \t]*(.*)[ \t]*")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/devices.conf" CONFLINES REGEX "${lineRegex}")
+foreach(line ${CONFLINES})
+  if(line MATCHES "${lineRegex}")
+    set(vendorId "${CMAKE_MATCH_1}")
+    set(productId "${CMAKE_MATCH_2}")
+
+    if("${CMAKE_MATCH_3}" STREQUAL "usb")
+      string(APPEND EXTRA_USB_UDEV_RULES "\n## Extra-Device: ${CMAKE_MATCH_4}")
+      string(APPEND EXTRA_USB_UDEV_RULES "\nSUBSYSTEMS==\"usb\", ATTRS{idVendor}==\"${vendorId}\"")
+      string(APPEND EXTRA_USB_UDEV_RULES ", ATTRS{idProduct}==\"${productId}\", MODE=\"0660\", TAG+=\"uaccess\"")
+      string(APPEND SUPPORTED_EXTRA_DEVICES "\n    {0x${vendorId}, 0x${productId}, false, \"${CMAKE_MATCH_4}\"}, // ${CMAKE_MATCH_4}")
+    elseif("${CMAKE_MATCH_3}" STREQUAL "bt")
+      string(APPEND SUPPORTED_EXTRA_DEVICES "\n    {0x${vendorId}, 0x${productId}, true, \"${CMAKE_MATCH_4}\"}, // ${CMAKE_MATCH_4}")
+      if("${vendorId}" MATCHES "0*([0-9a-fA-F]+)")
+        set(vendorId "${CMAKE_MATCH_1}")
+      endif()
+      if("${productId}" MATCHES "0*([0-9a-fA-F]+)")
+        set(productId "${CMAKE_MATCH_1}")
+      endif()
+      string(APPEND EXTRA_BLUETOOTH_UDEV_RULES "\n## Extra-Device: ${CMAKE_MATCH_4}")
+      string(APPEND EXTRA_BLUETOOTH_UDEV_RULES "\nSUBSYSTEMS==\"input\", ")
+      string(APPEND EXTRA_BLUETOOTH_UDEV_RULES "ENV{LIBINPUT_DEVICE_GROUP}=\"5/${vendorId}/${productId}*\", ")
+      string(APPEND EXTRA_BLUETOOTH_UDEV_RULES "MODE=\"0660\", TAG+=\"uaccess\"")
+    endif()
+  endif()
+endforeach()
+configure_file("src/extra-devices.cc.in" "src/extra-devices.cc" @ONLY)
+
+# projecteur-core: devices, HID++, input mapping, settings, timer (GLib/giomm only, no GTK)
+#---------------------------------------------------------------------------------------------------
+add_library(projecteur-core STATIC
+  src/asynchronous.h           src/device-defs.h
+  src/log.h                    src/timer.h
+  src/unique-fd.h              src/enum-helper.h
+  src/i18n.h
   src/device.cc                src/device.h
   src/device-command-helper.cc src/device-command-helper.h
   src/device-hidpp.cc          src/device-hidpp.h
   src/device-key-lookup.cc     src/device-key-lookup.h
   src/deviceinput.cc           src/deviceinput.h
   src/devicescan.cc            src/devicescan.h
-  src/deviceswidget.cc         src/deviceswidget.h
   src/hidpp.cc                 src/hidpp.h
-  src/linuxdesktop.cc          src/linuxdesktop.h
-  src/kwinscreencast.cc        src/kwinscreencast.h
-  src/iconwidgets.cc           src/iconwidgets.h
-  src/imageitem.cc             src/imageitem.h
-  src/inputmapconfig.cc        src/inputmapconfig.h
-  src/inputseqedit.cc          src/inputseqedit.h
-  src/nativekeyseqedit.cc      src/nativekeyseqedit.h
-  src/preferencesdlg.cc        src/preferencesdlg.h
   src/presentationtimer.cc     src/presentationtimer.h
-  src/projecteurapp.cc         src/projecteurapp.h
-  src/projecteurcontrol.cc     src/projecteurcontrol.h
   src/settings.cc              src/settings.h
   src/spotlight.cc             src/spotlight.h
-  src/spotshapes.cc            src/spotshapes.h
   src/virtualdevice.cc         src/virtualdevice.h
-  ${RESOURCES})
+  "${CMAKE_CURRENT_BINARY_DIR}/src/extra-devices.cc"
+)
+target_include_directories(projecteur-core PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(projecteur-core PUBLIC PkgConfig::GIOMM)
+target_compile_options(projecteur-core PRIVATE ${PROJECTEUR_WARNINGS})
+target_compile_definitions(projecteur-core PUBLIC GETTEXT_PACKAGE="${GETTEXT_PACKAGE}")
 
-qt6_add_shaders(projecteur projecteur_shaders
-  PREFIX "/shaders"
-  BASE "${CMAKE_CURRENT_SOURCE_DIR}/qml/shaders"
-  FILES qml/shaders/textzoom.frag
-        qml/shaders/diffusedot.frag
-        qml/shaders/dottrail.frag
-)
+# projecteur: the application (GTK 4 / libadwaita preferences, D-Bus service, notifications)
+#---------------------------------------------------------------------------------------------------
+set(PROJECTEUR_RESOURCE_XML "${CMAKE_CURRENT_SOURCE_DIR}/data/projecteur.gresource.xml")
+set(PROJECTEUR_RESOURCE_C "${CMAKE_CURRENT_BINARY_DIR}/projecteur-resources.c")
+execute_process(
+  COMMAND ${GLIB_COMPILE_RESOURCES} --generate-dependencies
+          --sourcedir "${CMAKE_CURRENT_SOURCE_DIR}/data" "${PROJECTEUR_RESOURCE_XML}"
+  OUTPUT_VARIABLE PROJECTEUR_RESOURCE_DEPS OUTPUT_STRIP_TRAILING_WHITESPACE)
+string(REPLACE "\n" ";" PROJECTEUR_RESOURCE_DEPS "${PROJECTEUR_RESOURCE_DEPS}")
+add_custom_command(
+  OUTPUT "${PROJECTEUR_RESOURCE_C}"
+  COMMAND ${GLIB_COMPILE_RESOURCES} --generate-source --target "${PROJECTEUR_RESOURCE_C}"
+          --sourcedir "${CMAKE_CURRENT_SOURCE_DIR}/data" "${PROJECTEUR_RESOURCE_XML}"
+  DEPENDS "${PROJECTEUR_RESOURCE_XML}" ${PROJECTEUR_RESOURCE_DEPS}
+  COMMENT "Compiling GResources")
 
-ecm_add_qtwayland_client_protocol(projecteur
-  PROTOCOL "${CMAKE_CURRENT_SOURCE_DIR}/protocols/zkde-screencast-unstable-v1.xml"
-  BASENAME zkde-screencast-unstable-v1
-)
-
-ecm_qt_declare_logging_category(projecteur
-  HEADER projecteur_main_debug.h
-  IDENTIFIER PROJECTEUR_MAIN_LOG
-  CATEGORY_NAME projecteur.mainapp
-  DEFAULT_SEVERITY Info
-  DESCRIPTION "Projecteur application"
-  EXPORT Projecteur
-)
-ecm_qt_declare_logging_category(projecteur
-  HEADER projecteur_command_debug.h
-  IDENTIFIER PROJECTEUR_COMMAND_LOG
-  CATEGORY_NAME projecteur.cmdserver
-  DEFAULT_SEVERITY Info
-  DESCRIPTION "Projecteur command service"
-  EXPORT Projecteur
-)
-ecm_qt_declare_logging_category(projecteur
-  HEADER projecteur_desktop_debug.h
-  IDENTIFIER PROJECTEUR_DESKTOP_LOG
-  CATEGORY_NAME projecteur.desktop
-  DEFAULT_SEVERITY Info
-  DESCRIPTION "Projecteur desktop integration"
-  EXPORT Projecteur
-)
-ecm_qt_declare_logging_category(projecteur
-  HEADER projecteur_device_debug.h
-  IDENTIFIER PROJECTEUR_DEVICE_LOG
-  CATEGORY_NAME projecteur.device
-  DEFAULT_SEVERITY Info
-  DESCRIPTION "Projecteur device handling"
-  EXPORT Projecteur
-)
-ecm_qt_declare_logging_category(projecteur
-  HEADER projecteur_hid_debug.h
-  IDENTIFIER PROJECTEUR_HID_LOG
-  CATEGORY_NAME projecteur.hid
-  OLD_CATEGORY_NAMES projecteur.HID
-  DEFAULT_SEVERITY Info
-  DESCRIPTION "Projecteur HID++ protocol"
-  EXPORT Projecteur
-)
-ecm_qt_declare_logging_category(projecteur
-  HEADER projecteur_input_debug.h
-  IDENTIFIER PROJECTEUR_INPUT_LOG
-  CATEGORY_NAME projecteur.input
-  DEFAULT_SEVERITY Info
-  DESCRIPTION "Projecteur input mapping"
-  EXPORT Projecteur
-)
-ecm_qt_declare_logging_category(projecteur
-  HEADER projecteur_settings_debug.h
-  IDENTIFIER PROJECTEUR_SETTINGS_LOG
-  CATEGORY_NAME projecteur.settings
-  DEFAULT_SEVERITY Info
-  DESCRIPTION "Projecteur settings"
-  EXPORT Projecteur
-)
-ecm_qt_declare_logging_category(projecteur
-  HEADER projecteur_virtual_device_debug.h
-  IDENTIFIER PROJECTEUR_VIRTUAL_DEVICE_LOG
-  CATEGORY_NAME projecteur.virtualdevice
-  DEFAULT_SEVERITY Info
-  DESCRIPTION "Projecteur virtual input devices"
-  EXPORT Projecteur
-)
-ecm_qt_install_logging_categories(
-  EXPORT Projecteur
-  FILE projecteur.categories
-  DESTINATION "${KDE_INSTALL_LOGGINGCATEGORIESDIR}"
-  SORT
+# Preferences UI sources (src/ui/)
+set(PROJECTEUR_UI_SOURCES
+  src/ui/devicespage.cc        src/ui/devicespage.h
+  src/ui/inputmappingeditor.cc src/ui/inputmappingeditor.h
+  src/ui/preferenceswindow.cc  src/ui/preferenceswindow.h
+  src/ui/settingsbinding.cc    src/ui/settingsbinding.h
+  src/ui/shortcutdialog.cc     src/ui/shortcutdialog.h
 )
 
-set(PROJECTEUR_CONTROL_XML
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/org.projecteur.Projecteur.xml")
-qt_add_dbus_adaptor(PROJECTEUR_DBUS_ADAPTOR_SOURCES
-  "${PROJECTEUR_CONTROL_XML}"
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/projecteurcontrol.h"
-  ProjecteurControl
-  projecteurcontroladaptor
-  ProjecteurControlAdaptor
+add_executable(projecteur
+  src/main.cc
+  src/application.cc           src/application.h
+  src/commandline.cc           src/commandline.h
+  src/dbuscontrol.cc           src/dbuscontrol.h
+  ${PROJECTEUR_UI_SOURCES}
+  "${PROJECTEUR_RESOURCE_C}"
 )
-target_sources(projecteur PRIVATE ${PROJECTEUR_DBUS_ADAPTOR_SOURCES})
-
-kconfig_target_kcfg_file(projecteur
-  FILE "${CMAKE_CURRENT_SOURCE_DIR}/src/projecteurconfig.kcfg"
-  CLASS_NAME ProjecteurConfig
-  MUTATORS
-  DEFAULT_VALUE_GETTERS
-  KCONFIG_CONSTRUCTOR
-)
-
-target_include_directories(projecteur PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}")
-
-target_link_libraries(projecteur
-  PRIVATE Qt6::Core Qt6::DBus Qt6::Quick Qt6::WaylandClient Qt6::Widgets
-          K::KPipeWire
-          KF6::ConfigCore KF6::ConfigGui KF6::ConfigWidgets KF6::CoreAddons KF6::DBusAddons
-          KF6::GlobalAccel KF6::I18n KF6::Notifications KF6::WidgetsAddons
-          KF6::WindowSystem KF6::XmlGui
-          LayerShellQt::Interface
-)
-
-target_compile_options(projecteur
-  PRIVATE
-    $<$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>:-Wall -Wextra>
-)
-
+set_source_files_properties("${PROJECTEUR_RESOURCE_C}" PROPERTIES SKIP_LINTING ON)
+target_link_libraries(projecteur PRIVATE projecteur-core PkgConfig::GTKMM PkgConfig::ADWAITA)
+target_compile_options(projecteur PRIVATE
+  $<$<COMPILE_LANGUAGE:CXX>:${PROJECTEUR_WARNINGS}>)
 target_compile_definitions(projecteur PRIVATE
+  PROJECTEUR_APPLICATION_ID="${PROJECTEUR_APPLICATION_ID}"
+  PROJECTEUR_EXTENSION_UUID="${PROJECTEUR_EXTENSION_UUID}"
+  PROJECTEUR_LOCALEDIR="${CMAKE_INSTALL_FULL_LOCALEDIR}"
   CXX_COMPILER_ID=${CMAKE_CXX_COMPILER_ID} CXX_COMPILER_VERSION=${CMAKE_CXX_COMPILER_VERSION})
 
-add_subdirectory(plasma)
-
 # Set version project properties for builds not from a git repository (e.g. created with git archive)
-# If creating the version number via git information fails, the following target properties
-# will be used. IMPORTANT - when creating a release tag with git flow:
-#  Update this information - the version numbers and the version type.
-#  VERSION_TYPE must be either 'release' or 'develop'
 set_target_properties(projecteur PROPERTIES
   VERSION_MAJOR "${PROJECT_VERSION_MAJOR}"
   VERSION_MINOR "${PROJECT_VERSION_MINOR}"
@@ -217,33 +164,57 @@ string(REPLACE "-" "" PROJECTEUR_VERSION_STRING_ARCHLINUX "${PROJECTEUR_VERSION_
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/version-string" "${PROJECTEUR_VERSION_STRING}")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/version-string.archlinux" "${PROJECTEUR_VERSION_STRING_ARCHLINUX}")
 
-# Install gettext catalogs supplied by KDE's translation infrastructure.
-ki18n_install(po)
+# GSettings schema, compiled into the build dir so the uninstalled binary can run with
+#   GSETTINGS_SCHEMA_DIR=<build>/data ./projecteur
+#---------------------------------------------------------------------------------------------------
+set(PROJECTEUR_SCHEMA "${CMAKE_CURRENT_SOURCE_DIR}/data/${PROJECTEUR_APPLICATION_ID}.gschema.xml")
+add_custom_command(
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/data/gschemas.compiled"
+  COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/data"
+  COMMAND ${CMAKE_COMMAND} -E copy "${PROJECTEUR_SCHEMA}" "${CMAKE_CURRENT_BINARY_DIR}/data/"
+  COMMAND ${GLIB_COMPILE_SCHEMAS} --strict "${CMAKE_CURRENT_BINARY_DIR}/data"
+  DEPENDS "${PROJECTEUR_SCHEMA}"
+  COMMENT "Compiling GSettings schema")
+add_custom_target(gsettings-schema ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/data/gschemas.compiled")
 
-# Add target with non-source files for convenience when using IDEs like QtCreator and others
+# Translations (gettext)
+#---------------------------------------------------------------------------------------------------
+file(GLOB PROJECTEUR_PO_FILES "${CMAKE_CURRENT_SOURCE_DIR}/po/*.po")
+if(MSGFMT_EXECUTABLE AND PROJECTEUR_PO_FILES)
+  foreach(po_file ${PROJECTEUR_PO_FILES})
+    get_filename_component(lang "${po_file}" NAME_WE)
+    set(mo_file "${CMAKE_CURRENT_BINARY_DIR}/locale/${lang}/LC_MESSAGES/${GETTEXT_PACKAGE}.mo")
+    add_custom_command(OUTPUT "${mo_file}"
+      COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/locale/${lang}/LC_MESSAGES"
+      COMMAND ${MSGFMT_EXECUTABLE} -o "${mo_file}" "${po_file}"
+      DEPENDS "${po_file}")
+    list(APPEND PROJECTEUR_MO_FILES "${mo_file}")
+    install(FILES "${mo_file}" DESTINATION "${CMAKE_INSTALL_LOCALEDIR}/${lang}/LC_MESSAGES")
+  endforeach()
+  add_custom_target(translations ALL DEPENDS ${PROJECTEUR_MO_FILES})
+endif()
+
+# Add target with non-source files for convenience when using IDEs
 add_custom_target(non-sources SOURCES README.md CONTRIBUTING.md LICENSE.md
                                       doc/CHANGELOG.md doc/USER-GUIDE.md
                                       doc/TROUBLESHOOTING.md devices.conf
-                                      src/extra-devices.cc.in src/projecteurconfig.kcfg
-                                      src/org.projecteur.Projecteur.xml
-                                      qml/shaders/textzoom.frag
-                                      qml/shaders/diffusedot.frag
-                                      qml/shaders/dottrail.frag
-                                      55-projecteur.rules.in projecteur.notifyrc
+                                      src/extra-devices.cc.in
+                                      data/org.projecteur.Projecteur.gschema.xml
+                                      data/org.projecteur.Projecteur.xml
+                                      55-projecteur.rules.in
                                       cmake/templates/projecteur.desktop.in)
 
 # Install
 #---------------------------------------------------------------------------------------------------
-# Set default directory permissions with CMake >= 3.11, avoids some
-# lintian 'non-standard-dir-perm' errors for deb packages.
+# Set default directory permissions, avoids some lintian 'non-standard-dir-perm' errors for deb packages.
 set(CMAKE_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS
   OWNER_READ OWNER_WRITE OWNER_EXECUTE
   GROUP_READ GROUP_EXECUTE
   WORLD_READ WORLD_EXECUTE
 )
 
-install(TARGETS projecteur DESTINATION bin)
-set(PROJECTEUR_INSTALL_PATH "${CMAKE_INSTALL_PREFIX}/bin/projecteur") #used in desktop file template
+install(TARGETS projecteur DESTINATION ${CMAKE_INSTALL_BINDIR})
+set(PROJECTEUR_INSTALL_PATH "${CMAKE_INSTALL_FULL_BINDIR}/projecteur") # used in templates
 
 # Use udev.pc pkg-config file to set the dir path
 if (NOT CMAKE_INSTALL_UDEVRULESDIR)
@@ -304,34 +275,61 @@ foreach(line ${CONFLINES})
   endif()
 endforeach()
 
-configure_file("src/extra-devices.cc.in" "src/extra-devices.cc" @ONLY)
-set_property(TARGET projecteur APPEND PROPERTY SOURCES "${CMAKE_CURRENT_BINARY_DIR}/src/extra-devices.cc")
 
+configure_file("55-projecteur.rules.in" "55-projecteur.rules" @ONLY)
 configure_file("55-projecteur.rules.in" "55-projecteur.rules" @ONLY)
 install(FILES "${OUTDIR}/55-projecteur.rules" DESTINATION ${CMAKE_INSTALL_UDEVRULESDIR}/)
 
-install(FILES icons/projecteur-tray.svg DESTINATION share/icons/hicolor/48x48/apps/ RENAME projecteur.svg)
-install(FILES icons/projecteur-tray.svg DESTINATION share/icons/hicolor/64x64/apps/ RENAME projecteur.svg)
-install(FILES icons/projecteur-tray.svg DESTINATION share/icons/hicolor/128x128/apps/ RENAME projecteur.svg)
-install(FILES icons/projecteur-tray.svg DESTINATION share/icons/hicolor/256x256/apps/ RENAME projecteur.svg)
-install(FILES projecteur.notifyrc DESTINATION ${KDE_INSTALL_KNOTIFYRCDIR})
-install(FILES src/org.projecteur.Projecteur.xml DESTINATION ${KDE_INSTALL_DBUSINTERFACEDIR})
+install(FILES icons/projecteur-tray.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps/
+        RENAME ${PROJECTEUR_APPLICATION_ID}.svg)
+install(FILES icons/projecteur-tray.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps/
+        RENAME projecteur.svg)
+install(FILES "${PROJECTEUR_SCHEMA}" DESTINATION ${CMAKE_INSTALL_DATADIR}/glib-2.0/schemas)
+
+# For direct installs (not package builds with DESTDIR), compile the GSettings schemas and refresh
+# the icon cache, like distribution package triggers do.
+install(CODE "
+  if(\"\$ENV{DESTDIR}\" STREQUAL \"\")
+    set(_datadir \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}\")
+    message(STATUS \"Compiling GSettings schemas in \${_datadir}/glib-2.0/schemas\")
+    execute_process(COMMAND ${GLIB_COMPILE_SCHEMAS} \"\${_datadir}/glib-2.0/schemas\")
+    find_program(GTK_UPDATE_ICON_CACHE NAMES gtk4-update-icon-cache gtk-update-icon-cache)
+    if(GTK_UPDATE_ICON_CACHE)
+      execute_process(COMMAND \${GTK_UPDATE_ICON_CACHE} -q -t -f \"\${_datadir}/icons/hicolor\")
+    endif()
+  endif()
+")
+install(FILES data/org.projecteur.Projecteur.xml
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/dbus-1/interfaces)
 
 # Set variables for file configurations
 get_target_property(VERSION_STRING projecteur VERSION_STRING)
 get_target_property(VERSION_DATE_MONTH_YEAR projecteur VERSION_DATE_MONTH_YEAR)
 set(HOMEPAGE "https://github.com/gbin/Projecteur")
 
-set(PROJECTEUR_APPLICATION_ID "org.projecteur.Projecteur")
 configure_file("${TMPLDIR}/projecteur.desktop.in"
                "${PROJECTEUR_APPLICATION_ID}.desktop" @ONLY)
 install(FILES "${OUTDIR}/${PROJECTEUR_APPLICATION_ID}.desktop"
-        DESTINATION share/applications/)
-kdbusaddons_generate_dbus_service_file(
-  projecteur
-  "${PROJECTEUR_APPLICATION_ID}"
-  "${KDE_INSTALL_FULL_BINDIR}"
-)
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/applications/)
+configure_file("${TMPLDIR}/projecteur.service.in"
+               "${PROJECTEUR_APPLICATION_ID}.service" @ONLY)
+install(FILES "${OUTDIR}/${PROJECTEUR_APPLICATION_ID}.service"
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/dbus-1/services/)
+
+# GNOME Shell extension: spotlight overlay, live zoom and panel menu
+#---------------------------------------------------------------------------------------------------
+option(INSTALL_GNOME_SHELL_EXTENSION "Install the Projecteur GNOME Shell extension" ON)
+if(INSTALL_GNOME_SHELL_EXTENSION)
+  set(EXTENSION_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/gnome-shell-extension")
+  configure_file("${EXTENSION_SRC_DIR}/metadata.json.in"
+                 "${OUTDIR}/gnome-shell-extension/metadata.json" @ONLY)
+  install(DIRECTORY "${EXTENSION_SRC_DIR}/"
+          DESTINATION ${CMAKE_INSTALL_DATADIR}/gnome-shell/extensions/${PROJECTEUR_EXTENSION_UUID}
+          PATTERN "metadata.json.in" EXCLUDE
+          PATTERN "*.md" EXCLUDE)
+  install(FILES "${OUTDIR}/gnome-shell-extension/metadata.json"
+          DESTINATION ${CMAKE_INSTALL_DATADIR}/gnome-shell/extensions/${PROJECTEUR_EXTENSION_UUID})
+endif()
 
 # Configure man page and gzip it.
 option(COMPRESS_MAN_PAGE "Compress the man page" ON)
@@ -345,19 +343,19 @@ if(COMPRESS_MAN_PAGE)
     WORKING_DIRECTORY ${OUTDIR}
   )
   add_custom_target(gzip-manpage ALL DEPENDS "${OUTDIR}/projecteur.1.gz")
-  install(FILES "${OUTDIR}/projecteur.1.gz" DESTINATION share/man/man1/)
+  install(FILES "${OUTDIR}/projecteur.1.gz" DESTINATION ${CMAKE_INSTALL_MANDIR}/man1/)
 else()
-  install(FILES "${OUTDIR}/projecteur.1" DESTINATION share/man/man1/)
+  install(FILES "${OUTDIR}/projecteur.1" DESTINATION ${CMAKE_INSTALL_MANDIR}/man1/)
 endif()
 
 configure_file("${TMPLDIR}/projecteur.metainfo.xml"
                "${PROJECTEUR_APPLICATION_ID}.metainfo.xml" @ONLY)
 install(FILES "${OUTDIR}/${PROJECTEUR_APPLICATION_ID}.metainfo.xml"
-        DESTINATION share/metainfo/)
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo/)
 
 configure_file("${TMPLDIR}/projecteur.bash-completion" "projecteur.bash-completion" @ONLY)
 install(FILES "${OUTDIR}/projecteur.bash-completion"
-        DESTINATION share/bash-completion/completions/
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/bash-completion/completions/
         RENAME projecteur)
 
 configure_file("${TMPLDIR}/preinst.in" "pkg/scripts/preinst" @ONLY)
@@ -376,7 +374,7 @@ if(PACKAGE_TARGETS)
   add_dist_package_target(
     PROJECT "${CMAKE_PROJECT_NAME}"
     TARGET projecteur
-    DESCRIPTION_BRIEF "Wayland application for the Logitech Spotlight device."
+    DESCRIPTION_BRIEF "GNOME spotlight overlay for Logitech Spotlight and other presenters."
     DESCRIPTION_FULL
 "Projecteur is a virtual laser pointer for use with inertial pointers such as
  the Logitech Spotlight. Projecteur can show a colored dot, a highlighted

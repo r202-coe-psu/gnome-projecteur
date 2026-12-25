@@ -1,26 +1,28 @@
-// This file is part of Projecteur - https://github.com/jahnf/projecteur
+// This file is part of Projecteur - https://github.com/gbin/Projecteur
 // - See LICENSE.md and README.md
-
 #pragma once
 
-#include "device-defs.h"
 #include "asynchronous.h"
+#include "device-defs.h"
 
-#include <array>
+#include <cstdint>
+#include <functional>
 #include <map>
 #include <queue>
-#include <vector>
+#include <string>
 #include <tuple>
+#include <vector>
 
-#include <QObject>
-#include <QString>
+#include <sigc++/sigc++.h>
+#include <sys/types.h>
 
 // Hidpp specific functionality
 // - code is heavily inspired by this library: https://github.com/cvuchener/hidpp
 // - also see https://6xq.net/git/lars/lshidpp.git
 // - also see https://github.com/cvuchener/g500/blob/master/doc/hidpp10.md
 
-namespace HIDPP {
+namespace projecteur::hidpp {
+
   // -----------------------------------------------------------------------------------------------
   namespace DeviceIndex {
     constexpr uint8_t DefaultDevice = 0xff;
@@ -69,22 +71,19 @@ namespace HIDPP {
     Unsupported         = 9,
   };
 
-  // -----------------------------------------------------------------------------------------------
   enum class Notification : uint8_t {
     DeviceDisconnection = 0x40,
-    DeviceConnection = 0x41,
+    DeviceConnection    = 0x41,
   };
 
-  // -----------------------------------------------------------------------------------------------
   namespace Commands {
     constexpr uint8_t SetRegister     = 0x80;
     constexpr uint8_t GetRegister     = 0x81;
     constexpr uint8_t SetLongRegister = 0x82;
     constexpr uint8_t GetLongRegister = 0x83;
-  }
+  } // end namespace Commands
 
-  // -------------------------------------------------------------------------------------------------
-  // Battery Status as returned on HID++ BatteryStatus feature code (0x1000)
+  // -----------------------------------------------------------------------------------------------
   enum class BatteryStatus : uint8_t {
     Discharging    = 0x00,
     Charging       = 0x01,
@@ -98,35 +97,27 @@ namespace HIDPP {
     Uninitialized  = 0xff // Custom value of Projecteur
   };
 
-  // -------------------------------------------------------------------------------------------------
+  // -----------------------------------------------------------------------------------------------
   struct BatteryInfo
   {
     uint8_t currentLevel = 0;
     uint8_t nextReportedLevel = 0;
     BatteryStatus status = BatteryStatus::Uninitialized;
 
-    inline bool operator==(const BatteryInfo& rhs) const {
-      return std::tie(currentLevel, nextReportedLevel, status)
-        == std::tie(rhs.currentLevel, rhs.nextReportedLevel, rhs.status);
-    }
+    friend bool operator==(const BatteryInfo&, const BatteryInfo&) = default;
   };
 
   // -----------------------------------------------------------------------------------------------
-  struct ProtocolVersion {
+  struct ProtocolVersion
+  {
     uint8_t major = 0;
     uint8_t minor = 0;
 
-    inline bool smallerThan(uint8_t otherMajor, uint8_t otherMinor) const {
-      return (major < otherMajor) ? true : (minor < otherMinor) ? true : false;
+    [[nodiscard]] constexpr bool smallerThan(uint8_t otherMajor, uint8_t otherMinor) const {
+      return std::tie(major, minor) < std::tie(otherMajor, otherMinor);
     }
 
-    inline bool operator<(const ProtocolVersion& other) const {
-      return smallerThan(other.major, other.minor);
-    }
-
-    inline bool operator==(const ProtocolVersion& rhs) const {
-      return std::tie(major, minor)  == std::tie(rhs.major, rhs.minor);
-    }
+    friend auto operator<=>(const ProtocolVersion&, const ProtocolVersion&) = default;
   };
 
   // -----------------------------------------------------------------------------------------------
@@ -134,8 +125,8 @@ namespace HIDPP {
   class Message final
   {
   public:
-    static constexpr int SHORT_MSG_SIZE = 7;
-    static constexpr int LONG_MSG_SIZE = 20;
+    static constexpr size_t SHORT_MSG_SIZE = 7;
+    static constexpr size_t LONG_MSG_SIZE = 20;
 
     using Data = std::vector<uint8_t>;
 
@@ -150,7 +141,7 @@ namespace HIDPP {
     Message();
     /// Creates an empty default HID++ message of the given type.
     /// An internal default is used as software id for the message.
-    Message(Type type);
+    explicit Message(Type type);
     /// Create a message with the given properties and payload.
     Message(Type type, uint8_t deviceIndex, uint8_t featureIndex, uint8_t function, uint8_t swId,
             Data payload = {});
@@ -158,78 +149,83 @@ namespace HIDPP {
     /// An internal default is used as software id for the message.
     Message(Type type, uint8_t deviceIndex, uint8_t featureIndex, uint8_t function,
             Data payload = {});
-
     Message(Type type, uint8_t deviceIndex, uint8_t featureIndex, Data payload = {});
     Message(Type type, uint8_t deviceIndex, Data payload = {});
 
     /// Create a message from raw data.
     /// If the data is not a valid Hidpp message, this will result in an invalid HID++ message.
-    Message(std::vector<uint8_t>&& data);
+    explicit Message(std::vector<uint8_t>&& data);
 
     Message(Message&& msg) = default;
     Message(const Message& msg) = default;
     Message& operator=(Message&&) = default;
+    Message& operator=(const Message&) = default;
 
-    inline bool operator==(const Message& other) const { return m_data == other.m_data; }
+    friend bool operator==(const Message&, const Message&) = default;
 
-    bool isValid() const;
-    bool isLong() const;
-    bool isShort() const;
-    size_t size() const;
+    [[nodiscard]] bool isValid() const;
+    [[nodiscard]] bool isLong() const;
+    [[nodiscard]] bool isShort() const;
+    [[nodiscard]] size_t size() const;
 
-    bool isError() const;
+    [[nodiscard]] bool isError() const;
     // --- For short error messages (isShort() && isError())
-    uint8_t errorSubId() const;
-    uint8_t errorAddress() const;
+    [[nodiscard]] uint8_t errorSubId() const;
+    [[nodiscard]] uint8_t errorAddress() const;
     // -- For long error messages (isLong() && isError())
-    uint8_t errorFeatureIndex() const;
-    uint8_t errorFunction() const;
-    uint8_t errorSoftwareId() const;
+    [[nodiscard]] uint8_t errorFeatureIndex() const;
+    [[nodiscard]] uint8_t errorFunction() const;
+    [[nodiscard]] uint8_t errorSoftwareId() const;
     // --- for both long & short error messages
-    Error errorCode() const;
+    [[nodiscard]] Error errorCode() const;
 
     /// Converts the message to a long message, if it is a valid short message
     Message& convertToLong();
     /// Converts the message to a long message and returns it as a new object,
     /// if it is a valid short message.
-    Message toLong() const;
+    [[nodiscard]] Message toLong() const;
 
-    Type type() const;
-    uint8_t deviceIndex() const;
+    [[nodiscard]] Type type() const;
+    [[nodiscard]] uint8_t deviceIndex() const;
     void setDeviceIndex(uint8_t);
 
     // --- HIDPP 1.0
-    uint8_t subId() const;
+    [[nodiscard]] uint8_t subId() const;
     void setSubId(uint8_t subId);
-    uint8_t address() const;
+    [[nodiscard]] uint8_t address() const;
     void setAddress(uint8_t address);
 
     // --- HIDPP 2.0
-    uint8_t featureIndex () const;
+    [[nodiscard]] uint8_t featureIndex() const;
     void setFeatureIndex(uint8_t featureIndex);
-    uint8_t function() const;
+    [[nodiscard]] uint8_t function() const;
     void setFunction(uint8_t function);
-    uint8_t softwareId() const;
+    [[nodiscard]] uint8_t softwareId() const;
     void setSoftwareId(uint8_t softwareId);
 
     /// Returns true if the message is a possible response to a given Hidpp message.
-    bool isResponseTo(const Message& other) const;
+    [[nodiscard]] bool isResponseTo(const Message& other) const;
     /// Returns true if the message is a possible error response to a given Hidpp message.
-    bool isErrorResponseTo(const Message& other) const;
+    [[nodiscard]] bool isErrorResponseTo(const Message& other) const;
 
-    auto data() { return m_data.data(); }
-    const auto data() const { return m_data.data(); }
-    auto dataSize() const { return m_data.size(); }
+    [[nodiscard]] auto data() { return m_data.data(); }
+    [[nodiscard]] auto data() const { return m_data.data(); }
+    [[nodiscard]] auto dataSize() const { return m_data.size(); }
+    [[nodiscard]] const Data& rawData() const { return m_data; }
     auto& operator[](size_t i) { return m_data.operator[](i); }
     const auto& operator[](size_t i) const { return m_data.operator[](i); }
-    QString hex() const;
+    /// Hexadecimal representation of the message bytes, e.g. "10ff8100000000"
+    [[nodiscard]] std::string hex() const;
 
   private:
     Data m_data;
   };
 
-  Message::Data getRandomPingPayload();
-} //end of HIDPP namespace
+  [[nodiscard]] Message::Data getRandomPingPayload();
+
+} // end namespace projecteur::hidpp
+
+namespace projecteur {
 
 // -------------------------------------------------------------------------------------------------
 /// Hidpp interface to be implemented by classes that allow communicating with a HID++ device.
@@ -246,23 +242,25 @@ public:
   };
 
   using SendResultCallback = std::function<void(MsgResult)>;
-  using RequestResultCallback = std::function<void(MsgResult, HIDPP::Message&&)>;
+  using RequestResultCallback = std::function<void(MsgResult, hidpp::Message&&)>;
 
-  virtual BusType busType() const = 0;
-  virtual uint8_t deviceIndex() const = 0;
+  virtual ~HidppConnectionInterface() = default;
+
+  [[nodiscard]] virtual BusType busType() const = 0;
+  [[nodiscard]] virtual uint8_t deviceIndex() const = 0;
 
   // --- synchronous versions
   virtual ssize_t sendData(std::vector<uint8_t> msg) = 0;
-  virtual ssize_t sendData(HIDPP::Message msg) = 0;
+  virtual ssize_t sendData(hidpp::Message msg) = 0;
 
   // --- asynchronous versions, implementations must return immediately
   virtual void sendData(std::vector<uint8_t> msg, SendResultCallback resultCb) = 0;
-  virtual void sendData(HIDPP::Message msg, SendResultCallback resultCb) = 0;
+  virtual void sendData(hidpp::Message msg, SendResultCallback resultCb) = 0;
   virtual void sendRequest(std::vector<uint8_t> msg, RequestResultCallback responseCb) = 0;
-  virtual void sendRequest(HIDPP::Message msg, RequestResultCallback responseCb) = 0;
+  virtual void sendRequest(hidpp::Message msg, RequestResultCallback responseCb) = 0;
 
   struct RequestBatchItem {
-    HIDPP::Message message;
+    hidpp::Message message;
     RequestResultCallback callback;
   };
 
@@ -272,7 +270,7 @@ public:
                                 bool continueOnError = false) = 0;
 
   struct DataBatchItem {
-    HIDPP::Message message;
+    hidpp::Message message;
     SendResultCallback callback;
   };
 
@@ -283,25 +281,28 @@ public:
 
   // ---
 
-  using NotificationCallback = std::function<void(HIDPP::Message)>;
-  // The registered notification callback will be automatically unregistered if obj is destroyed.
-  virtual void registerNotificationCallback(QObject* obj,
-                                            uint8_t featureIndex,
-                                            NotificationCallback cb,
-                                            uint8_t function = 0xff) = 0;
-  virtual void registerNotificationCallback(QObject* obj,
-                                            HIDPP::Notification n,
-                                            NotificationCallback cb,
-                                            uint8_t function = 0xff) = 0;
+  using NotificationCallback = std::function<void(const hidpp::Message&)>;
 
+  /// Register a callback for notifications of a feature index (or HID++ 1.0 notification).
+  /// `owner` is an opaque key identifying the subscriber; it is only used to unregister. Owners
+  /// must unregister before they are destroyed, or (preferably) pass lifetime-safe callbacks
+  /// (async::Async::makeSafeCallback), which turn into no-ops once the owner is gone.
+  /// `function` 0-15 filters for a feature function, any other value accepts all functions.
+  virtual void registerNotificationCallback(const void* owner, uint8_t featureIndex,
+                                            NotificationCallback cb, uint8_t function = 0xff) = 0;
+  virtual void registerNotificationCallback(const void* owner, hidpp::Notification n,
+                                            NotificationCallback cb, uint8_t function = 0xff) = 0;
 
-  virtual void unregisterNotificationCallback(QObject* obj, uint8_t featureIndex,
+  virtual void unregisterNotificationCallback(const void* owner, uint8_t featureIndex,
                                               uint8_t function = 0xff) = 0;
-  virtual void unregisterNotificationCallback(QObject* obj, HIDPP::Notification n,
+  virtual void unregisterNotificationCallback(const void* owner, hidpp::Notification n,
                                               uint8_t function = 0xff) = 0;
 };
 
-namespace HIDPP {
+} // namespace projecteur
+
+namespace projecteur::hidpp {
+
   // -----------------------------------------------------------------------------------------------
   class FirmwareInfo
   {
@@ -315,45 +316,41 @@ namespace HIDPP {
     };
 
     FirmwareInfo() = default;
-    FirmwareInfo(Message&& msg);
-    FirmwareInfo(const FirmwareInfo&) = default;
-    FirmwareInfo(FirmwareInfo&&) = default;
-    FirmwareInfo& operator=(FirmwareInfo&&) = default;
-    bool operator==(const FirmwareInfo& other) const { return m_rawMsg == other.m_rawMsg; }
+    explicit FirmwareInfo(Message&& msg);
+    friend bool operator==(const FirmwareInfo&, const FirmwareInfo&) = default;
 
-    FirmwareType firmwareType() const;
-    QString firmwarePrefix() const;
-    uint16_t firmwareVersion() const;
-    uint16_t firmwareBuild() const;
-    bool isValid() const { return firmwareType() != FirmwareType::Invalid; }
-    const HIDPP::Message& msg() const { return m_rawMsg; }
+    [[nodiscard]] FirmwareType firmwareType() const;
+    [[nodiscard]] std::string firmwarePrefix() const;
+    [[nodiscard]] uint16_t firmwareVersion() const;
+    [[nodiscard]] uint16_t firmwareBuild() const;
+    [[nodiscard]] bool isValid() const { return firmwareType() != FirmwareType::Invalid; }
+    [[nodiscard]] const Message& msg() const { return m_rawMsg; }
 
   private:
-    HIDPP::Message m_rawMsg;
+    Message m_rawMsg;
   };
 
   // -----------------------------------------------------------------------------------------------
   /// Class to get and store set of supported features and additional information
   /// for a HID++ 2.0 device (although very much specialized for the Logitech Spotlight).
-  class FeatureSet : public QObject, public async::Async<FeatureSet>
+  class FeatureSet : public async::Async<FeatureSet>
   {
-    Q_OBJECT
-
   public:
     using FeatureTable = std::map<uint16_t, uint8_t>;
     enum class State : uint8_t { Uninitialized, Initializing, Initialized, Error };
 
-    FeatureSet(HidppConnectionInterface* connection, QObject* parent = nullptr);
+    explicit FeatureSet(HidppConnectionInterface* connection);
 
     void initFromDevice(DeviceId dId, std::function<void(State)> cb);
-    State state() const;
+    [[nodiscard]] State state() const;
 
-    uint8_t featureIndex(FeatureCode fc) const;
-    bool featureCodeSupported(FeatureCode fc) const;
-    auto featureCount() const { return m_featureTable.size(); }
+    /// Index of the given feature, or 0 if the feature is not supported.
+    [[nodiscard]] uint8_t featureIndex(FeatureCode fc) const;
+    [[nodiscard]] bool featureCodeSupported(FeatureCode fc) const;
+    [[nodiscard]] auto featureCount() const { return m_featureTable.size(); }
+    [[nodiscard]] const FirmwareInfo& mainFirmwareInfo() const { return m_mainFirmwareInfo; }
 
-  signals:
-    void stateChanged(State s);
+    sigc::signal<void(State)> stateChanged;
 
   private:
     using MsgResult = HidppConnectionInterface::MsgResult;
@@ -377,22 +374,16 @@ namespace HIDPP {
 
     State m_state = State::Uninitialized;
   };
-} //end namespace HIDPP
 
-// -------------------------------------------------------------------------------------------------
-const char* toString(HidppConnectionInterface::MsgResult r);
-const char* toString(HIDPP::Error e);
-const char* toString(HIDPP::FeatureSet::State s);
-const char* toString(HIDPP::FeatureCode fc);
-const char* toString(HIDPP::BatteryStatus bs);
-const char* toString(HIDPP::Notification n);
+  // -----------------------------------------------------------------------------------------------
+  [[nodiscard]] const char* toString(Error e);
+  [[nodiscard]] const char* toString(FeatureSet::State s);
+  [[nodiscard]] const char* toString(FeatureCode fc);
+  [[nodiscard]] const char* toString(BatteryStatus bs);
+  [[nodiscard]] const char* toString(Notification n);
 
-// -------------------------------------------------------------------------------------------------
-QDataStream& operator<<(QDataStream& s, const HIDPP::FeatureSet::FeatureTable& ft);
-QDataStream& operator>>(QDataStream& s, HIDPP::FeatureSet::FeatureTable& ft);
-Q_DECLARE_METATYPE(HIDPP::FeatureSet::FeatureTable);
+} // end namespace projecteur::hidpp
 
-// -------------------------------------------------------------------------------------------------
-QDataStream& operator<<(QDataStream& s, const HIDPP::FirmwareInfo& fi);
-QDataStream& operator>>(QDataStream& s, HIDPP::FirmwareInfo& fi);
-Q_DECLARE_METATYPE(HIDPP::FirmwareInfo);
+namespace projecteur {
+  [[nodiscard]] const char* toString(HidppConnectionInterface::MsgResult r);
+} // namespace projecteur

@@ -12,25 +12,28 @@ a colored dot on the screen, a "highlight" effect that dims the image except
 in the highlighted region, and a "zoom" effect that enlarges part of the
 display.
 .PP
-Projecteur can be configured with a dialog box activated from the system
-tray in a supported desktop environment.
+Projecteur runs in the background and is controlled from its menu in the GNOME
+top bar, its preferences window, the command line and D\-Bus. The overlay is
+drawn by the Projecteur GNOME Shell extension, which requires GNOME Shell 48 or
+newer on Wayland.
 .PP
 .SH Options
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Show command line usage.
 .TP
-\fB\-\-help\-all\fR
-Show complete command line usage with all properties.
+\fB\-\-list\-properties\fR
+List all properties that can be set with \fB\-c\fR.
 .TP
 \fB\-v\fR, \fB\-\-version\fR
 Print application version.
 .TP
-\fB\-f\fR
+\fB\-f\fR, \fB\-\-fullversion\fR
 Print detailed application version information.
 .TP
 \fB\-\-cfg\fR \fIFILE\fR
-Set custom config file.
+Use a key file for the settings instead of GSettings/dconf. The GNOME Shell
+extension always uses the regular settings.
 .TP
 \fB\-d\fR, \fB\-\-device\-scan\fR
 Print device\-scan results.
@@ -52,13 +55,25 @@ Disable uinput support.
 Show preferences dialog on application start.
 .TP
 \fB\-m\fR, \fB\-\-minimize-only\fR
-Only allow minimizing the dialog. Useful for desktop environments that do not
-have a system tray.
+Only allow minimizing the preferences window.
+.TP
+\fB\-\-hide\-systray\-icon\fR
+Hide the top bar menu of the GNOME Shell extension.
+.TP
+\fB\-\-disable\-overlay\fR
+Start with the spotlight overlay disabled.
 .PP
 .SH Commands
 .TP
 spot=[on|off|toggle]
 Turn spotlight on/off or toggle.
+.TP
+spot.size.adjust=[+|\-]N
+Increase or decrease the spot size by N.
+.TP
+vibrate[=I[,L]]
+Send a vibrate command with intensity I (0\-255) and length L (0\-10) to
+compatible presenters.
 .TP
 settings=[show|hide]
 Show/hide preferences dialog.
@@ -71,11 +86,15 @@ Quit the running instance.
 .PP
 .SH Properties
 .TP
+spot.overlay=[Bool]                     (false, true)
+.TP
+spot.multi-screen=[Bool]                (false, true)
+.TP
 spot.size=[Integer]                     (5 ... 100)
 .TP
 spot.rotation=[Double]                  (0 ... 360)
 .TP
-spot.shape=[Value]                      (Circle, Square, Star, Ngon)
+spot.shape=[Value]                      (circle, square, star, ngon)
 .TP
 spot.shape.square.radius=[Integer]      (0 ... 100)
 .TP
@@ -116,3 +135,5 @@ zoom=[Bool]                             (false, true)
 zoom.factor=[Double]                    (1.5 ... 20)
 .TP
 zoom.mode=[Value]                       (smooth, text, pixel)
+.TP
+cursor=[Value]                          (hidden, default, crosshair, pointer)

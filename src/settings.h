@@ -1,299 +1,190 @@
-// This file is part of Projecteur - https://github.com/jahnf/projecteur
+// This file is part of Projecteur - https://github.com/gbin/Projecteur
 // - See LICENSE.md and README.md
-# pragma once
+#pragma once
 
+#include "device-defs.h"
+
+#include <array>
 #include <functional>
-#include <map>
-#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
-#include <QAbstractListModel>
-#include <QColor>
-#include <QVariant>
+#include <giomm/settings.h>
+#include <sigc++/sigc++.h>
 
-struct DeviceId;
+namespace projecteur {
+
 class InputMapConfig;
-class KCoreConfigSkeleton;
-class PresetModel;
-class ProjecteurConfig;
-class QQmlPropertyMap;
 
-// -------------------------------------------------------------------------------------------------
-class Settings : public QObject
+/// GSettings backed application settings.
+///
+/// Spotlight appearance keys are read live by the GNOME Shell extension straight from GSettings;
+/// the preferences window binds widgets to them with Gio::Settings::bind(). This class adds the
+/// structured parts on top: presets, per-device settings and `projecteur -c key=value` commands.
+class Settings : public sigc::trackable
 {
-  Q_OBJECT
-  Q_PROPERTY(bool showSpotShade READ showSpotShade WRITE setShowSpotShade NOTIFY showSpotShadeChanged)
-  Q_PROPERTY(int spotSize READ spotSize WRITE setSpotSize NOTIFY spotSizeChanged)
-  Q_PROPERTY(bool showCenterDot READ showCenterDot WRITE setShowCenterDot NOTIFY showCenterDotChanged)
-  Q_PROPERTY(int dotSize READ dotSize WRITE setDotSize NOTIFY dotSizeChanged)
-  Q_PROPERTY(QColor dotColor READ dotColor WRITE setDotColor NOTIFY dotColorChanged)
-  Q_PROPERTY(double dotOpacity READ dotOpacity WRITE setDotOpacity NOTIFY dotOpacityChanged)
-  Q_PROPERTY(QString dotMode READ dotMode WRITE setDotMode NOTIFY dotModeChanged)
-  Q_PROPERTY(bool dotTrailEnabled READ dotTrailEnabled WRITE setDotTrailEnabled NOTIFY dotTrailEnabledChanged)
-  Q_PROPERTY(QColor shadeColor READ shadeColor WRITE setShadeColor NOTIFY shadeColorChanged)
-  Q_PROPERTY(double shadeOpacity READ shadeOpacity WRITE setShadeOpacity NOTIFY shadeOpacityChanged)
-  Q_PROPERTY(Qt::CursorShape cursor READ cursor WRITE setCursor NOTIFY cursorChanged)
-  Q_PROPERTY(QString spotShape READ spotShape WRITE setSpotShape NOTIFY spotShapeChanged)
-  Q_PROPERTY(double spotRotation READ spotRotation WRITE setSpotRotation NOTIFY spotRotationChanged)
-  Q_PROPERTY(QObject* shapes READ shapeSettingsRootObject CONSTANT)
-  Q_PROPERTY(bool spotRotationAllowed READ spotRotationAllowed NOTIFY spotRotationAllowedChanged)
-  Q_PROPERTY(bool showBorder READ showBorder WRITE setShowBorder NOTIFY showBorderChanged)
-  Q_PROPERTY(QColor borderColor READ borderColor WRITE setBorderColor NOTIFY borderColorChanged)
-  Q_PROPERTY(int borderSize READ borderSize WRITE setBorderSize NOTIFY borderSizeChanged)
-  Q_PROPERTY(double borderOpacity READ borderOpacity WRITE setBorderOpacity NOTIFY borderOpacityChanged)
-  Q_PROPERTY(bool zoomEnabled READ zoomEnabled WRITE setZoomEnabled NOTIFY zoomEnabledChanged)
-  Q_PROPERTY(double zoomFactor READ zoomFactor WRITE setZoomFactor NOTIFY zoomFactorChanged)
-  Q_PROPERTY(QString zoomMode READ zoomMode WRITE setZoomMode NOTIFY zoomModeChanged)
-  Q_PROPERTY(bool multiScreenOverlayEnabled READ multiScreenOverlayEnabled
-                  WRITE setMultiScreenOverlayEnabled NOTIFY multiScreenOverlayEnabledChanged)
 public:
-  explicit Settings(QObject* parent = nullptr);
-  explicit Settings(const QString& configFile, QObject* parent = nullptr);
-  ~Settings() override;
+  static constexpr const char* SchemaId = "org.projecteur.Projecteur";
 
+  /// GSettings key names (shared with the extension and the preferences UI).
+  struct Key {
+    static constexpr const char* ShowSpotShade = "show-spot-shade";
+    static constexpr const char* SpotSize = "spot-size";
+    static constexpr const char* SpotShape = "spot-shape";
+    static constexpr const char* SpotRotation = "spot-rotation";
+    static constexpr const char* ShapeSquareRadius = "shape-square-radius";
+    static constexpr const char* ShapeStarPoints = "shape-star-points";
+    static constexpr const char* ShapeStarInnerRadius = "shape-star-inner-radius";
+    static constexpr const char* ShapeNgonSides = "shape-ngon-sides";
+    static constexpr const char* ShowCenterDot = "show-center-dot";
+    static constexpr const char* DotSize = "dot-size";
+    static constexpr const char* DotColor = "dot-color";
+    static constexpr const char* DotOpacity = "dot-opacity";
+    static constexpr const char* DotMode = "dot-mode";
+    static constexpr const char* DotTrailEnabled = "dot-trail-enabled";
+    static constexpr const char* ShadeColor = "shade-color";
+    static constexpr const char* ShadeOpacity = "shade-opacity";
+    static constexpr const char* Cursor = "cursor";
+    static constexpr const char* ShowBorder = "show-border";
+    static constexpr const char* BorderColor = "border-color";
+    static constexpr const char* BorderSize = "border-size";
+    static constexpr const char* BorderOpacity = "border-opacity";
+    static constexpr const char* ZoomEnabled = "zoom-enabled";
+    static constexpr const char* ZoomFactor = "zoom-factor";
+    static constexpr const char* ZoomMode = "zoom-mode";
+    static constexpr const char* MultiScreenOverlay = "multi-screen-overlay";
+
+    static constexpr const char* OverlayDisabled = "overlay-disabled";
+    static constexpr const char* Presets = "presets";
+    static constexpr const char* DeviceSettings = "device-settings";
+    static constexpr const char* TimerEnabled = "presentation-timer-enabled";
+    static constexpr const char* TimerDurationSeconds = "presentation-timer-duration-seconds";
+    static constexpr const char* ToggleSpotlightShortcut = "toggle-spotlight-shortcut";
+  };
+
+  /// Keys that make up a spotlight preset.
+  static constexpr std::array SpotlightKeys{
+    Key::ShowSpotShade, Key::SpotSize,        Key::SpotShape,         Key::SpotRotation,
+    Key::ShapeSquareRadius, Key::ShapeStarPoints, Key::ShapeStarInnerRadius, Key::ShapeNgonSides,
+    Key::ShowCenterDot, Key::DotSize,         Key::DotColor,          Key::DotOpacity,
+    Key::DotMode,       Key::DotTrailEnabled, Key::ShadeColor,        Key::ShadeOpacity,
+    Key::Cursor,        Key::ShowBorder,      Key::BorderColor,       Key::BorderSize,
+    Key::BorderOpacity, Key::ZoomEnabled,     Key::ZoomFactor,        Key::ZoomMode,
+    Key::MultiScreenOverlay,
+  };
+
+  template <typename T>
+  struct Range {
+    T min;
+    T max;
+  };
+
+  struct Ranges {
+    static constexpr Range<int> spotSize{5, 100};
+    static constexpr Range<int> dotSize{3, 100};
+    static constexpr Range<double> dotOpacity{0.0, 1.0};
+    static constexpr Range<double> shadeOpacity{0.0, 1.0};
+    static constexpr Range<double> spotRotation{0.0, 360.0};
+    static constexpr Range<int> borderSize{0, 100};
+    static constexpr Range<double> borderOpacity{0.0, 1.0};
+    static constexpr Range<double> zoomFactor{1.5, 20.0};
+    static constexpr Range<int> inputSequenceInterval{100, 950};
+    static constexpr Range<int> hapticStrength{0, 100};
+  };
+
+  static constexpr int DefaultInputSequenceInterval = 250;
+  static constexpr int DefaultHapticStrength = 50;
+
+  /// An extra numeric parameter of a spot shape (e.g. the number of star points).
+  struct ShapeParameter {
+    const char* key;          ///< GSettings key
+    const char* displayName;  ///< untranslated, wrap with _() for display
+    int min;
+    int max;
+  };
+
+  struct SpotShape {
+    const char* name;         ///< GSettings enum nick: circle, square, star, ngon
+    const char* displayName;  ///< untranslated, wrap with _() for display
+    bool allowRotation;
+    std::span<const ShapeParameter> parameters;
+  };
+
+  [[nodiscard]] static std::span<const SpotShape> spotShapes();
+
+  /// Uses the installed schema, or `GSETTINGS_SCHEMA_DIR` when run from the build directory.
+  Settings();
+  /// For a custom settings file (`--cfg FILE`): a GKeyfileSettingsBackend at `keyFile`.
+  explicit Settings(const std::string& keyFile);
+  ~Settings();
+
+  Settings(const Settings&) = delete;
+  Settings& operator=(const Settings&) = delete;
+
+  [[nodiscard]] const Glib::RefPtr<Gio::Settings>& gsettings() const { return m_settings; }
+
+  /// Reset all spotlight keys to their defaults.
   void setDefaults();
 
-  bool showSpotShade() const { return m_showSpotShade; }
-  void setShowSpotShade(bool show);
-  int spotSize() const { return m_spotSize; }
-  void setSpotSize(int size);
-  bool showCenterDot() const { return m_showCenterDot; }
-  void setShowCenterDot(bool show);
-  int dotSize() const { return m_dotSize; }
-  void setDotSize(int size);
-  QColor dotColor() const { return m_dotColor; }
-  void setDotColor(const QColor& color);
-  double dotOpacity() const { return m_dotOpacity; }
-  void setDotOpacity(double opacity);
-  QString dotMode() const { return m_dotMode; }
-  void setDotMode(const QString& mode);
-  bool dotTrailEnabled() const { return m_dotTrailEnabled; }
-  void setDotTrailEnabled(bool enabled);
-  QColor shadeColor() const { return m_shadeColor; }
-  void setShadeColor(const QColor& color);
-  double shadeOpacity() const { return m_shadeOpacity; }
-  void setShadeOpacity(double opacity);
-  Qt::CursorShape cursor() const { return m_cursor; }
-  void setCursor(Qt::CursorShape cursor);
-  QString spotShape() const { return m_spotShape; }
-  void setSpotShape(const QString& spotShapeQmlComponent);
-  double spotRotation() const { return m_spotRotation; }
-  void setSpotRotation(double rotation);
-  bool spotRotationAllowed() const;
-  bool showBorder() const { return m_showBorder; }
-  void setShowBorder(bool show);
-  void setBorderColor(const QColor& color);
-  QColor borderColor() const { return m_borderColor; }
-  void setBorderSize(int size);
-  int borderSize() const { return m_borderSize; }
-  void setBorderOpacity(double opacity);
-  double borderOpacity() const { return m_borderOpacity; }
-  bool zoomEnabled() const { return m_zoomEnabled; }
-  void setZoomEnabled(bool enabled);
-  double zoomFactor() const { return m_zoomFactor; }
-  void setZoomFactor(double factor);
-  QString zoomMode() const { return m_zoomMode; }
-  void setZoomMode(const QString& mode);
-  bool multiScreenOverlayEnabled() const { return m_multiScreenOverlayEnabled; }
-  void setMultiScreenOverlayEnabled(bool enabled);
-  bool overlayDisabled() const { return m_overlayDisabled; }
+  [[nodiscard]] bool overlayDisabled() const;
   void setOverlayDisabled(bool disabled);
-
-  template <typename T> struct SettingRange {
-    const T min;
-    const T max;
-  };
-
-  static const SettingRange<int>& spotSizeRange();
-  static const SettingRange<int>& dotSizeRange();
-  static const SettingRange<double>& dotOpacityRange();
-  static const SettingRange<double>& shadeOpacityRange();
-  static const SettingRange<double>& spotRotationRange();
-  static const SettingRange<int>& borderSizeRange();
-  static const SettingRange<double>& borderOpacityRange();
-  static const SettingRange<double>& zoomFactorRange();
-  static const SettingRange<int>& inputSequenceIntervalRange();
-
-  class SpotShapeSetting {
-  public:
-    SpotShapeSetting(const QString& displayName, const QString& key, const QVariant& defaultValue,
-                     const QVariant& minValue, const QVariant& maxValue, int decimals = 0)
-      : m_displayName(displayName), m_settingsKey(key), m_minValue(minValue),
-        m_maxValue(maxValue), m_defaultValue(defaultValue), m_decimals(decimals) {}
-    const QString& displayName() const { return m_displayName; }
-    const QString& settingsKey() const { return m_settingsKey; }
-    const QVariant& minValue() const { return m_minValue; }
-    const QVariant& maxValue() const { return m_maxValue; }
-    const QVariant& defaultValue() const { return m_defaultValue; }
-    int decimals() const { return m_decimals; }
-  private:
-    QString m_displayName;
-    QString m_settingsSection;
-    QString m_settingsKey;
-    QVariant m_minValue = 0;
-    QVariant m_maxValue = 100;
-    QVariant m_defaultValue = m_minValue;
-    int m_decimals = 0;
-  };
-
-  class SpotShape {
-  public:
-    QString qmlComponent() const { return m_qmlComponent; }
-    QString name() const { return m_name; }
-    QString displayName() const  { return m_displayName; }
-    bool allowRotation() const { return m_allowRotation; }
-    const QList<SpotShapeSetting>& shapeSettings() const { return m_shapeSettings; }
-  private:
-    SpotShape(const QString& qmlComponent, const QString& name,
-              const QString& displayName, bool allowRotation, QList<SpotShapeSetting> shapeSettings= {})
-      : m_qmlComponent(qmlComponent), m_name(name), m_displayName(displayName), m_allowRotation(allowRotation),
-        m_shapeSettings(std::move(shapeSettings)){}
-    QString m_qmlComponent;
-    QString m_name;
-    QString m_displayName;
-    bool m_allowRotation = true;
-    QList<SpotShapeSetting> m_shapeSettings;
-    friend class Settings;
-  };
-
-  static const QList<SpotShape>& spotShapes();
-  QQmlPropertyMap* shapeSettings(const QString& shapeName);
-
-  using SpotlightSettings = QVariantMap;
-  SpotlightSettings spotlightSettings() const;
-  static SpotlightSettings defaultSpotlightSettings();
-  void setSpotlightSettings(const SpotlightSettings& values);
-  KCoreConfigSkeleton* configSkeleton() const;
-
-  struct StringProperty
-  {
-    enum Type { Integer, Double, Bool, StringEnum, Color };
-    static QString typeToString(Type type);
-
-    Type type;
-    QVariantList range;
-    std::function<void(const QString&)> setFunction;
-  };
-
-  const std::vector<std::pair<QString, StringProperty>>& stringProperties() const;
-
-  void savePreset(const QString& preset);
-  void loadPreset(const QString& preset);
-  void removePreset(const QString& preset);
-  const std::vector<QString>& presets() const;
-  PresetModel* presetModel();
-
-  void setDeviceInputSeqInterval(const DeviceId& dId, int intervalMs);
-  int deviceInputSeqInterval(const DeviceId& dId) const;
-  void setDeviceInputMapConfig(const DeviceId& dId, const InputMapConfig& imc);
-  InputMapConfig getDeviceInputMapConfig(const DeviceId& dId);
-  void setDevicePresentationTimerHapticStrength(const DeviceId& dId, int strength);
-  int devicePresentationTimerHapticStrength(const DeviceId& dId) const;
-
+  [[nodiscard]] bool presentationTimerEnabled() const;
   void setPresentationTimerEnabled(bool enabled);
-  bool presentationTimerEnabled() const;
+  [[nodiscard]] int presentationTimerDurationSeconds() const;
   void setPresentationTimerDurationSeconds(int seconds);
-  int presentationTimerDurationSeconds() const;
+  [[nodiscard]] int spotSize() const;
+  void setSpotSize(int size);
 
-signals:
-  void showSpotShadeChanged(bool show);
-  void spotSizeChanged(int size);
-  void dotSizeChanged(int size);
-  void showCenterDotChanged(bool show);
-  void dotColorChanged(const QColor& color);
-  void dotOpacityChanged(double opacity);
-  void dotModeChanged(const QString& mode);
-  void dotTrailEnabledChanged(bool enabled);
-  void shadeColorChanged(const QColor& color);
-  void shadeOpacityChanged(double opcacity);
-  void cursorChanged(Qt::CursorShape cursor);
-  void spotShapeChanged(const QString& spotShapeQmlComponent);
-  void spotRotationChanged(double rotation);
-  void spotRotationAllowedChanged(bool allowed);
-  void showBorderChanged(bool show);
-  void borderColorChanged(const QColor& color);
-  void borderSizeChanged(int size);
-  void borderOpacityChanged(double opacity);
-  void zoomEnabledChanged(bool enabled);
-  void zoomFactorChanged(double zoomFactor);
-  void zoomModeChanged(const QString& mode);
-  void multiScreenOverlayEnabledChanged(bool enabled);
-  void overlayDisabledChanged(bool disabled);
+  // --- presets
+  [[nodiscard]] std::vector<std::string> presets() const; ///< sorted
+  [[nodiscard]] bool hasPreset(std::string_view preset) const;
+  void savePreset(const std::string& preset);
+  bool loadPreset(const std::string& preset);
+  void removePreset(const std::string& preset);
+  /// True if all spotlight keys currently have the values stored in `preset`.
+  [[nodiscard]] bool presetMatchesCurrentValues(const std::string& preset) const;
+  /// Emitted (once per main loop iteration) when any spotlight key changed.
+  sigc::signal<void()> spotlightSettingsChanged;
 
-  void presetLoaded(const QString& preset);
+  // --- per device
+  [[nodiscard]] int deviceInputSeqInterval(const DeviceId& dId) const;
+  void setDeviceInputSeqInterval(const DeviceId& dId, int intervalMs);
+  [[nodiscard]] InputMapConfig deviceInputMapConfig(const DeviceId& dId) const;
+  void setDeviceInputMapConfig(const DeviceId& dId, const InputMapConfig& imc);
+  [[nodiscard]] int devicePresentationTimerHapticStrength(const DeviceId& dId) const;
+  void setDevicePresentationTimerHapticStrength(const DeviceId& dId, int strength);
 
-private:
-  std::unique_ptr<ProjecteurConfig> m_config;
+  // --- string properties (`projecteur -c spot.size=40`)
+  struct StringProperty {
+    enum class Type { Integer, Double, Bool, StringEnum, Color };
+    Type type;
+    std::vector<std::string> range; ///< {min, max} for numbers, choices for StringEnum
+    std::function<void(std::string_view)> set;
+  };
+  [[nodiscard]] static const char* toString(StringProperty::Type type);
+  [[nodiscard]] const std::vector<std::pair<std::string, StringProperty>>& stringProperties() const;
+  /// Returns false if the property does not exist.
+  bool setStringProperty(std::string_view name, std::string_view value);
 
-  PresetModel* m_presetModel = nullptr;
-  std::map<QString, QQmlPropertyMap*> m_shapeSettings;
-  QQmlPropertyMap* m_shapeSettingsRoot = nullptr;
-
-  int m_spotSize = 30; ///< Spot size in percentage of available screen height, but at least 50 pixels.
-  int m_dotSize = 5; ///< Center Dot Size (3-100 pixels)
-  QColor m_dotColor;
-  double m_dotOpacity = 0.8;
-  QString m_dotMode = QStringLiteral("solid");
-  bool m_dotTrailEnabled = false;
-  QColor m_shadeColor;
-  double m_shadeOpacity = 0.3;
-  Qt::CursorShape m_cursor = Qt::BlankCursor;
-  QString m_spotShape;
-  double m_spotRotation = 0.0;
-  QColor m_borderColor;
-  int m_borderSize = 3;
-  double m_borderOpacity = 0.8;
-  bool m_zoomEnabled = false;
-  double m_zoomFactor = 2.0;
-  QString m_zoomMode = QStringLiteral("smooth");
-  bool m_showSpotShade = true;
-  bool m_showCenterDot = false;
-  bool m_spotRotationAllowed = false;
-  bool m_showBorder = false;
-  bool m_multiScreenOverlayEnabled = false;
-  bool m_overlayDisabled = false;
-
-  std::vector<std::pair<QString, StringProperty>> m_stringPropertyMap;
+  // --- signals
+  sigc::signal<void()> presetsChanged;
+  sigc::signal<void(const std::string&)> presetLoaded;
+  sigc::signal<void(bool)> overlayDisabledChanged;
+  sigc::signal<void(bool)> presentationTimerEnabledChanged;
+  sigc::signal<void(int)> presentationTimerDurationSecondsChanged;
 
 private:
   void init();
-  QVariant readValue(const QString& path, const QVariant& defaultValue = {}) const;
-  void writeValue(const QString& path, const QVariant& value);
-  bool contains(const QString& path) const;
-  void remove(const QString& path);
-  QString configFileName() const;
-  void save();
-  void sync();
-  void load(const QString& preset = QString());
-  QObject* shapeSettingsRootObject();
-  void shapeSettingsPopulateRoot();
-  void shapeSettingsInitialize();
-  void shapeSettingsSetDefaults();
-  void shapeSettingsLoad(const QString& preset = QString());
-  void shapeSettingsSavePreset(const QString& preset);
-  void setSpotRotationAllowed(bool allowed);
   void initializeStringProperties();
+  [[nodiscard]] Glib::VariantBase deviceValue(const DeviceId& dId, const char* key) const;
+  void setDeviceValue(const DeviceId& dId, const char* key, const Glib::VariantBase& value);
+
+  Glib::RefPtr<Gio::Settings> m_settings;
+  std::vector<std::pair<std::string, StringProperty>> m_stringProperties;
+  sigc::connection m_spotlightSettingsChangedIdle;
 };
 
-// -------------------------------------------------------------------------------------------------
-class PresetModel : public QAbstractListModel
-{
-  Q_OBJECT
-
-public:
-  PresetModel(QObject* parent = nullptr);
-  PresetModel(std::vector<QString>&& presets, QObject* parent = nullptr);
-
-  int rowCount(const QModelIndex& parent = QModelIndex()) const override;
-  QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
-
-  const auto& presets() const { return m_presets; }
-  bool hasPreset(const QString& preset) const;
-
-private:
-  friend class Settings;
-
-  void addPreset(const QString& preset);
-  void removePreset(const QString& preset);
-  std::vector<QString> m_presets;
-};
+} // namespace projecteur

@@ -11,31 +11,48 @@ straight to a pull request.
 
 The current Projecteur development line targets:
 
-- KDE Plasma 6.7 or newer on Wayland
-- Qt 6.10 or newer
-- LayerShellQt and KPipeWire 6.7 or newer
+- GNOME 48 or newer on Wayland (GNOME Shell extension for the overlay)
+- GTK 4.14+, gtkmm 4, libadwaita 1.6+, GLib/giomm 2.78+ and libsigc++ 3.6+
 - Linux presenter devices exposed through evdev and hidraw
 
-Qt 5, X11, and non-Plasma support are maintained only for critical fixes on the
-[`legacy/qt5`](https://github.com/gbin/Projecteur/tree/legacy/qt5) branch.
+The KDE Plasma 6 edition is available in the history of `develop` before the
+GNOME port. Qt 5, X11, and cross-desktop support are maintained only for
+critical fixes on the [`legacy/qt5`](https://github.com/gbin/Projecteur/tree/legacy/qt5)
+branch.
+
+See [doc/ARCHITECTURE.md](./doc/ARCHITECTURE.md) for how the C++ application
+and the GNOME Shell extension work together, and for the C++ coding conventions.
 
 ## Requirements
 
-- A C++17 compiler
-- CMake 3.20 or newer
-- Extra CMake Modules 6.7 or newer
-- Qt 6.10 or newer with Core, DBus, Gui, Quick, ShaderTools, WaylandClient, and
-  Widgets
-- KDE Frameworks 6.7 or newer: Config, ConfigWidgets, CoreAddons, DBusAddons,
-  GlobalAccel, I18n, Notifications, Package, KirigamiPlatform, WidgetsAddons,
-  WindowSystem, and XmlGui
-- Plasma 6.7 or newer
-- KPipeWire 6.7 or newer
-- LayerShellQt 6.7 or newer
+- A C++23 compiler (GCC 14+ or Clang 18+ with libstdc++ 14+)
+- CMake 3.25 or newer and pkg-config
+- gtkmm 4.14+, libadwaita 1.6+, giomm 2.78+, libsigc++ 3.6+
+- GLib development tools (`glib-compile-resources`, `glib-compile-schemas`)
 - gettext for translations
+- GNOME Shell 48+ to use the overlay
 
-Package names vary by distribution. The CI workflow and
-[`Justfile`](./Justfile) are the canonical dependency lists for Arch Linux.
+On Debian and Ubuntu:
+
+```sh
+sudo apt install build-essential cmake pkg-config gettext libudev-dev \
+  libgtkmm-4.0-dev libadwaita-1-dev libglib2.0-dev-bin
+```
+
+On Fedora:
+
+```sh
+sudo dnf install gcc-c++ cmake gettext systemd-devel gtkmm4.0-devel libadwaita-devel
+```
+
+On Arch Linux:
+
+```sh
+sudo pacman -S --needed base-devel cmake gettext gtkmm-4.0 libadwaita
+```
+
+[`ci/install-dependencies.sh`](./ci/install-dependencies.sh) is the canonical
+dependency list for all CI distributions.
 
 ## Build from source
 
@@ -49,12 +66,15 @@ cmake -S . -B build \
 cmake --build build --parallel
 ```
 
-The binary in `build/projecteur` can exercise most of the application, but live
-zoom requires a proper installation. KWin authorizes the restricted capture
-interfaces by matching the executable to Projecteur's installed desktop
-metadata.
+The build compiles the GSettings schema into `build/data`, so the application
+can run without being installed:
 
-For a complete local install:
+```sh
+GSETTINGS_SCHEMA_DIR=build/data ./build/projecteur --show-dialog
+```
+
+The overlay itself is drawn by the GNOME Shell extension, which needs the schema
+and the extension to be installed:
 
 ```sh
 sudo cmake --install build
@@ -62,8 +82,31 @@ sudo udevadm control --reload-rules
 sudo udevadm trigger
 ```
 
-The install also provides the Plasma applet, desktop entry, AppStream metadata,
-udev rules, notifications, D-Bus service, shell completion, and manual page.
+Then log out and back in (GNOME Shell on Wayland loads new extensions at login)
+and enable the extension:
+
+```sh
+gnome-extensions enable projecteur@gbin.github.com
+```
+
+The install provides the application, the GNOME Shell extension, the GSettings
+schema, desktop entry, AppStream metadata, udev rules, D-Bus service, shell
+completion, and manual page.
+
+### Developing the GNOME Shell extension
+
+The extension sources are in [`gnome-shell-extension/`](./gnome-shell-extension).
+For quick iterations, link them into your user extension directory and test in a
+nested GNOME Shell, so a crash does not take down your session:
+
+```sh
+mkdir -p ~/.local/share/gnome-shell/extensions
+ln -s "$PWD/gnome-shell-extension" ~/.local/share/gnome-shell/extensions/projecteur@gbin.github.com
+cp build/gnome-shell-extension/metadata.json gnome-shell-extension/   # do not commit
+dbus-run-session gnome-shell --devkit --wayland
+```
+
+Extension logs are in the journal: `journalctl -f -o cat /usr/bin/gnome-shell`.
 
 ## Arch Linux workflow
 
@@ -78,8 +121,8 @@ just install
 - `just build` installs missing dependencies and compiles Projecteur.
 - `just package` packages the current working tree—including uncommitted
   files—into `build/packages/`.
-- `just install` builds and installs that package with `pacman`, then restarts
-  Plasma Shell and Projecteur.
+- `just install` builds and installs that package with `pacman`, enables the
+  GNOME Shell extension and starts Projecteur.
 
 `sudo` is used only when dependencies or the finished package need to be
 installed.
@@ -95,21 +138,31 @@ cmake --build build --parallel
 git diff --check
 ```
 
-For UI or device changes, also test the relevant workflow manually on Plasma
-Wayland. In the pull request, mention the Plasma and Qt versions, connection type,
-and presenter model you tested.
+The build treats compiler warnings as errors (`-DWARNINGS_AS_ERRORS=OFF` turns
+that off locally). For UI or device changes, also test the relevant workflow
+manually on GNOME Wayland. In the pull request, mention the GNOME version,
+connection type, and presenter model you tested.
+
+Useful while testing:
+
+```sh
+G_MESSAGES_DEBUG=all GSETTINGS_SCHEMA_DIR=build/data ./build/projecteur
+G_MESSAGES_DEBUG="projecteur.device projecteur.hid" ./build/projecteur
+gdbus introspect --session --dest org.projecteur.Projecteur \
+  --object-path /org/projecteur/Projecteur/Control
+```
 
 ## Project map
 
 | Path | Purpose |
 | --- | --- |
-| `src/` | Application, device handling, settings, and QWidget UI |
-| `qml/` | Wayland overlay and zoom shaders |
-| `plasma/` | Native Plasma system tray applet |
-| `protocols/` | Wayland protocol definitions used by the zoom pipeline |
+| `src/` | Device handling, HID++, input mapping, settings, D-Bus service (C++23) |
+| `src/ui/` | GTK 4 / libadwaita preferences window |
+| `gnome-shell-extension/` | Spotlight overlay, live zoom shaders, panel menu |
+| `data/` | GSettings schema, D-Bus interface, GResource manifest |
 | `cmake/` | Build, packaging, desktop, AppStream, and manual templates |
 | `po/` | gettext translation catalogs |
-| `doc/` | User documentation, screenshots, and changelog |
+| `doc/` | User documentation, architecture notes, screenshots, and changelog |
 | `packaging/arch/` | Local Arch package recipe |
 
 ## Adding a presenter
@@ -135,12 +188,19 @@ For quick experiments, Projecteur accepts
 
 ## Translations
 
-Projecteur uses KDE's KI18n/gettext system. Run `Messages.sh` through the standard
-KDE translation tooling to update `projecteur.pot`. Catalogs placed at
-`po/<locale>/projecteur.po` are compiled and installed automatically.
+Projecteur uses gettext with the `projecteur` domain for the application and the
+GNOME Shell extension. Update the template with:
+
+```sh
+po/update-pot.sh
+```
+
+Catalogs placed at `po/<locale>.po` (for example `po/de.po`) are compiled and
+installed automatically.
 
 Keep user-visible strings translatable and avoid assembling sentences from
-fragments.
+fragments. In C++, use `_("…")` for plain strings and `i18n("… {} …", value)` for
+formatted ones.
 
 ## Pull requests
 

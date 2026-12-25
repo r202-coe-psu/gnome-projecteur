@@ -21,6 +21,12 @@
             like that of a traditional laser pointer, except that it is
             captured by recording software and works across multiple screens.
         </p>
+        <p>
+            Projecteur is made for GNOME on Wayland: a GTK 4 / libadwaita
+            application handles the presenter devices and settings, and the
+            included GNOME Shell extension draws the spotlight overlay, the live
+            zoom and a top bar menu.
+        </p>
     </description>
     <provides>
         <modalias>usb:v046DpC53Ed*</modalias>
@@ -28,8 +34,16 @@
     </provides>
     <screenshots>
         <screenshot type="default">
-            <caption>Highlight virtual pointer effect</caption>
-            <image type="source" width="867" height="775">https://raw.githubusercontent.com/gbin/Projecteur/develop/doc/screenshot-spot.png</image>
+            <caption>Spotlight highlighting part of the screen</caption>
+            <image type="source" width="1280" height="800">https://raw.githubusercontent.com/gbin/Projecteur/develop/doc/screenshot-gnome-spotlight.png</image>
+        </screenshot>
+        <screenshot>
+            <caption>Live zoom of text and interface elements</caption>
+            <image type="source" width="1280" height="800">https://raw.githubusercontent.com/gbin/Projecteur/develop/doc/screenshot-gnome-text-zoom.png</image>
+        </screenshot>
+        <screenshot>
+            <caption>Preferences</caption>
+            <image type="source" width="1280" height="800">https://raw.githubusercontent.com/gbin/Projecteur/develop/doc/screenshot-gnome-preferences.png</image>
         </screenshot>
     </screenshots>
     <categories>

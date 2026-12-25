@@ -1,14 +1,15 @@
-// This file is part of Projecteur - https://github.com/jahnf/projecteur
+// This file is part of Projecteur - https://github.com/gbin/Projecteur
 // - See LICENSE.md and README.md
-
 #pragma once
 
+#include <compare>
 #include <cstdint>
+#include <format>
+#include <string>
 
-#include <QMetaType>
-#include <QString>
+namespace projecteur {
 
-// Bus on which device is connected
+/// Bus on which device is connected
 enum class BusType : uint8_t { Unknown, Usb, Bluetooth };
 
 enum class ConnectionType : uint8_t { Event, Hidraw };
@@ -16,13 +17,14 @@ enum class ConnectionType : uint8_t { Event, Hidraw };
 enum class ConnectionMode : uint8_t { ReadOnly, WriteOnly, ReadWrite };
 
 // -------------------------------------------------------------------------------------------------
-const char* toString(BusType bt, bool withClass = true);
-const char* toString(ConnectionType ct, bool withClass = true);
-const char* toString(ConnectionMode cm, bool withClass = true);
+[[nodiscard]] const char* toString(BusType bt, bool withClass = true);
+[[nodiscard]] const char* toString(ConnectionType ct, bool withClass = true);
+[[nodiscard]] const char* toString(ConnectionMode cm, bool withClass = true);
 
-inline QString formatHexId(uint16_t id)
+/// Format a USB vendor or product id as 4 lowercase hex digits, e.g. "046d".
+[[nodiscard]] inline std::string formatHexId(uint16_t id)
 {
-  return QStringLiteral("%1").arg(id, 4, 16, QLatin1Char('0'));
+  return std::format("{:04x}", id);
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -31,19 +33,17 @@ struct DeviceId
   uint16_t vendorId = 0;
   uint16_t productId = 0;
   BusType busType = BusType::Unknown;
-  QString phys{}; // should be sufficient to differentiate between two devices of the same type
-                  // - not tested, don't have two devices of any type currently.
+  /// Should be sufficient to differentiate between two devices of the same type.
+  std::string phys{};
 
-  inline bool operator==(const DeviceId& rhs) const {
-    return std::tie(vendorId, productId, busType, phys) == std::tie(rhs.vendorId, rhs.productId, rhs.busType, rhs.phys);
-  }
+  friend auto operator<=>(const DeviceId&, const DeviceId&) = default;
+  friend bool operator==(const DeviceId&, const DeviceId&) = default;
 
-  inline bool operator!=(const DeviceId& rhs) const {
-    return std::tie(vendorId, productId, busType, phys) != std::tie(rhs.vendorId, rhs.productId, rhs.busType, rhs.phys);
-  }
-
-  inline bool operator<(const DeviceId& rhs) const {
-    return std::tie(vendorId, productId, busType, phys) < std::tie(rhs.vendorId, rhs.productId, rhs.busType, rhs.phys);
+  /// Key used for per-device settings: "vvvv:pppp".
+  [[nodiscard]] std::string settingsKey() const
+  {
+    return std::format("{}:{}", formatHexId(vendorId), formatHexId(productId));
   }
 };
-Q_DECLARE_METATYPE(DeviceId);
+
+} // namespace projecteur

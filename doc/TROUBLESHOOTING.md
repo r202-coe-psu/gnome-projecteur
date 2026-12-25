@@ -7,22 +7,53 @@ include:
 ```sh
 projecteur --fullversion
 projecteur --device-scan
+gnome-extensions info projecteur@gbin.github.com
 ```
 
-Also mention your Linux distribution, Plasma version, Qt version, presenter
-model, and whether it is connected over USB or Bluetooth.
+Also mention your Linux distribution, GNOME version (`gnome-shell --version`),
+presenter model, and whether it is connected over USB or Bluetooth.
 
 ## Confirm the supported desktop
 
-The current development line requires KDE Plasma on Wayland. Check the session:
+The current development line requires GNOME Shell 48 or newer on Wayland.
+Check the session:
 
 ```sh
 printf '%s\n' "$XDG_CURRENT_DESKTOP"
 printf '%s\n' "$XDG_SESSION_TYPE"
+gnome-shell --version
 ```
 
-The session type must report `wayland`. Do not force
-`QT_QPA_PLATFORM=xcb`; X11 is not supported by the current development line.
+The session type must report `wayland`.
+
+## The spotlight does not appear
+
+The overlay is drawn by the Projecteur GNOME Shell extension. Check that it is
+installed and enabled:
+
+```sh
+gnome-extensions info projecteur@gbin.github.com
+gnome-extensions enable projecteur@gbin.github.com
+```
+
+- **The extension is not listed:** GNOME Shell on Wayland only discovers newly
+  installed extensions at login. Log out and back in after installing
+  Projecteur.
+- **State `ERROR`:** see the GNOME Shell log for the reason:
+  `journalctl -b -o cat /usr/bin/gnome-shell | grep -i projecteur`. A missing
+  `org.projecteur.Projecteur` schema means the application is not installed
+  system-wide (`sudo cmake --install build`).
+- **State `OUT OF DATE`:** the extension does not list your GNOME Shell version.
+- **User extensions are disabled:** enable them in the Extensions app, or with
+  `gsettings set org.gnome.shell disable-user-extensions false`.
+
+The preferences window shows the extension state under **General** and a banner
+when the overlay cannot be shown.
+
+Also check that the overlay is enabled (**Preferences → Spotlight → Spotlight
+Overlay**) and that the application is running: the top bar menu shows
+**Start Projecteur** otherwise. Use **Show Spotlight** in the top bar menu to test
+the overlay without a presenter.
 
 ## Presenter is not connected
 
@@ -58,50 +89,53 @@ surprising permissions. Check for duplicate `55-projecteur.rules` files under
 `/etc/udev/rules.d`, `/run/udev/rules.d`, `/usr/lib/udev/rules.d`, and
 `/lib/udev/rules.d`.
 
+Detailed device logs:
+
+```sh
+projecteur --command quit
+G_MESSAGES_DEBUG="projecteur.device projecteur.hid" projecteur
+```
+
+## Button mapping does nothing
+
+Button mapping needs write access to `/dev/uinput` (granted to the active user
+by the installed udev rules) so Projecteur can create its virtual mouse and
+keyboard. Check the log for `Created uinput device` messages:
+
+```sh
+G_MESSAGES_DEBUG=projecteur.virtualdevice projecteur
+```
+
+Projecteur must not be started with `--disable-uinput`.
+
 ## Zoom does not work
 
-Live zoom requires all of the following:
+Live zoom is part of the GNOME Shell extension and needs no extra permission.
+Enable **Zoom** under **Preferences → Spotlight → Effects** and check that the
+extension is enabled (see above). Very old graphics drivers without GLSL
+support cannot run the zoom shader; the GNOME Shell log then reports a shader
+compilation error.
 
-- KDE Plasma on Wayland;
-- KWin's restricted screencast protocol;
-- KPipeWire;
-- an installed Projecteur desktop entry that matches the running executable.
+## Top bar menu is missing
 
-Install Projecteur instead of launching only `build/projecteur`. KWin authorizes
-the capture interface using the installed
-`org.projecteur.Projecteur.desktop` metadata and can reject an executable from an
-arbitrary build path.
-
-Projecteur uses KWin's low-latency stream for normal live zoom and falls back to
-KWin's screenshot interface when streaming is unavailable. KWin excludes
-Projecteur's own windows from capture to prevent recursive overlay images.
-
-## Spotlight is opaque
-
-Transparency requires the Plasma Wayland compositor. Confirm that
-`XDG_SESSION_TYPE` is `wayland` and that the Projecteur log reports the Wayland
-Qt platform plugin.
-
-## System tray applet is missing
-
-Confirm that Projecteur is running, then open the Plasma system tray
-configuration and enable the Projecteur entry. Plasma owns the popup placement
-and visibility.
-
-If the application was just upgraded, restart Plasma Shell or sign out and back
-in so the updated applet package is loaded.
+Confirm that the extension is enabled, and that Projecteur was not started with
+`--hide-systray-icon`. When Projecteur is not running, the menu stays available
+with a **Start Projecteur** entry.
 
 ## Reset the configuration
 
-Projecteur stores its KDE configuration in:
+Projecteur stores its settings with GSettings. Reset everything with:
 
-```text
-~/.config/projecteurrc
+```sh
+gsettings reset-recursively org.projecteur.Projecteur
 ```
 
-To test with clean settings without destroying your existing configuration,
+To test with clean settings without touching your existing configuration,
 start Projecteur with a separate file:
 
 ```sh
-projecteur --cfg /tmp/projecteur-clean-test.rc --show-dialog
+projecteur --cfg /tmp/projecteur-clean-test.ini --show-dialog
 ```
+
+Note that the GNOME Shell extension always uses the regular settings, so the
+overlay keeps its normal appearance in that case.

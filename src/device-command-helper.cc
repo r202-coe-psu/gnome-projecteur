@@ -1,4 +1,4 @@
-﻿// This file is part of Projecteur - https://github.com/jahnf/projecteur
+// This file is part of Projecteur - https://github.com/gbin/Projecteur
 // - See LICENSE.md and README.md
 
 #include "device-command-helper.h"
@@ -6,26 +6,20 @@
 #include "device-hidpp.h"
 #include "spotlight.h"
 
-// -------------------------------------------------------------------------------------------------
-DeviceCommandHelper::DeviceCommandHelper(QObject* parent, Spotlight* spotlight)
-  : QObject(parent), m_spotlight(spotlight)
-{
+#include <ranges>
 
-}
+namespace projecteur {
 
 // -------------------------------------------------------------------------------------------------
-DeviceCommandHelper::~DeviceCommandHelper() = default;
-
+DeviceCommandHelper::DeviceCommandHelper(Spotlight& spotlight)
+  : m_spotlight(spotlight)
+{}
 
 // -------------------------------------------------------------------------------------------------
 bool DeviceCommandHelper::sendVibrateCommand(uint8_t intensity, uint8_t length)
 {
-  if (m_spotlight.isNull()) {
-    return false;
-  }
-
   bool commandSent = false;
-  for (const auto& device : m_spotlight->connectedDevices()) {
+  for (const auto& device : m_spotlight.connectedDevices()) {
     commandSent = sendVibrateCommand(device.id, intensity, length) || commandSent;
   }
   return commandSent;
@@ -35,32 +29,27 @@ bool DeviceCommandHelper::sendVibrateCommand(uint8_t intensity, uint8_t length)
 bool DeviceCommandHelper::sendVibrateCommand(const DeviceId& deviceId, uint8_t intensity,
                                              uint8_t length)
 {
-  if (m_spotlight.isNull()) {
-    return false;
-  }
-
-  const auto connection = m_spotlight->deviceConnection(deviceId);
+  const auto connection = m_spotlight.deviceConnection(deviceId);
   if (!connection || !connection->hasHidppSupport()) {
     return false;
   }
 
   bool commandSent = false;
-  for (const auto& subInfo : connection->subDevices())
+  for (const auto& subConnection : connection->subDevices() | std::views::values)
   {
-    const auto& subConnection = subInfo.second;
     if (!subConnection || !subConnection->hasFlags(DeviceFlag::Vibrate)) {
       continue;
     }
 
-    if (const auto hidppConnection =
-          std::dynamic_pointer_cast<SubHidppConnection>(subConnection))
+    if (const auto hidppConnection = std::dynamic_pointer_cast<SubHidppConnection>(subConnection))
     {
       hidppConnection->sendVibrateCommand(intensity, length,
-      [](HidppConnectionInterface::MsgResult, HIDPP::Message&&) {
-      });
+                                          [](HidppConnectionInterface::MsgResult, hidpp::Message&&) {});
       commandSent = true;
     }
   }
 
   return commandSent;
 }
+
+} // namespace projecteur

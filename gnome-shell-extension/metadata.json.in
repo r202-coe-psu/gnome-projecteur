@@ -1,0 +1,10 @@
+{
+  "uuid": "@PROJECTEUR_EXTENSION_UUID@",
+  "name": "Projecteur",
+  "description": "Spotlight overlay, live zoom and panel menu for the Projecteur presenter application. Requires the Projecteur application.",
+  "shell-version": ["48", "49", "50", "51"],
+  "url": "@HOMEPAGE@",
+  "settings-schema": "@PROJECTEUR_APPLICATION_ID@",
+  "gettext-domain": "projecteur",
+  "version-name": "@PROJECTEUR_RELEASE_VERSION@"
+}

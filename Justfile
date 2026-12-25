@@ -96,7 +96,9 @@ install: _stop-projecteur build package
         sudo pacman -U --noconfirm "$package_file"
     fi
 
-    systemctl --user restart plasma-plasmashell.service
+    # GNOME Shell (Wayland) loads newly installed extensions at the next login.
+    gnome-extensions enable projecteur@gbin.github.com 2>/dev/null \
+        || echo "Log out and back in, then enable the Projecteur GNOME Shell extension."
     dbus-send --session --print-reply=literal \
         --dest=org.freedesktop.DBus \
         /org/freedesktop/DBus \
@@ -182,28 +184,15 @@ deps: _require-arch
     dependencies=(
         base-devel
         cmake
-        extra-cmake-modules
         gettext
         git
-        kconfig
-        kconfigwidgets
-        kcoreaddons
-        kdbusaddons
-        kglobalaccel
-        ki18n
-        kpipewire
-        knotifications
-        kwidgetsaddons
-        kwindowsystem
-        kxmlgui
-        layer-shell-qt
-        libplasma
-        libglvnd
+        glib2
+        glibmm-2.68
+        gtkmm-4.0
+        libadwaita
+        libsigc++-3.0
         pacman-contrib
-        qt6-base
-        qt6-declarative
-        qt6-shadertools
-        qt6-wayland
+        pkgconf
     )
 
     mapfile -t missing < <(pacman -T "${dependencies[@]}" || true)

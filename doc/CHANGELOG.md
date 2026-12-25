@@ -1,5 +1,27 @@
 # Projecteur Changelog
 
+## Unreleased
+
+### GNOME port
+
+- Projecteur is now a GNOME application written in C++23 with GTK 4 (gtkmm) and
+  libadwaita. Qt, KDE Frameworks, the Plasma applet and the KWin screencast
+  dependency were removed.
+- New GNOME Shell extension (`projecteur@gbin.github.com`) draws the spotlight
+  overlay above all windows, provides live zoom with smooth, text and
+  pixel-perfect modes, a top bar menu with a timer badge, and the global
+  "toggle spotlight" shortcut.
+- Settings are stored with GSettings (`org.projecteur.Projecteur`), including
+  presets and per-device button mappings. Settings from the KDE edition are not
+  migrated.
+- New libadwaita preferences window with spotlight, devices and general pages,
+  a native key sequence recorder and a GNOME Shell extension status check.
+- Application actions for custom GNOME shortcuts:
+  `gapplication action org.projecteur.Projecteur ACTION`.
+- New `--list-properties` option.
+- Fixed setting the Logitech Spotlight pointer speed and a device flag mix-up for
+  devices without pointer speed support.
+
 ## v0.10.0
 
 ### Changes/Updates:

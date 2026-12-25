@@ -1,27 +1,29 @@
-// This file is part of Projecteur - https://github.com/jahnf/projecteur
+// This file is part of Projecteur - https://github.com/gbin/Projecteur
 // - See LICENSE.md and README.md
 
 #include "hidpp.h"
 
 #include "enum-helper.h"
-#include "projecteur_hid_debug.h"
-#include <unistd.h>
+#include "log.h"
 
+#include <algorithm>
+#include <charconv>
+#include <filesystem>
+#include <format>
+#include <iterator>
 #include <memory>
 #include <random>
+#include <ranges>
 
-#include <KSharedDataCache>
+#include <glibmm/keyfile.h>
+#include <glibmm/miscutils.h>
 
-#include <QDataStream>
-#include <QIODevice>
-
+namespace projecteur {
 namespace {
-  const auto registeredMetaTypes_ = qRegisterMetaType<HIDPP::FirmwareInfo>()
-                                    && qRegisterMetaType<HIDPP::FeatureSet::FeatureTable>();
+  using log::Category;
 
   // -----------------------------------------------------------------------------------------------
-  constexpr quint32 featureSetCacheFormatVersion = 1;
-  constexpr unsigned featureSetCacheSize = 1024 * 1024;
+  constexpr int featureSetCacheFormatVersion = 1;
 
   // -----------------------------------------------------------------------------------------------
   namespace Defaults {
@@ -57,68 +59,104 @@ namespace {
   } // end namespace Defines
 
   // -----------------------------------------------------------------------------------------------
-  uint8_t funcSwIdToByte(uint8_t function, uint8_t swId) {
-    return (swId & 0x0f)|((function & 0x0f) << 4);
+  constexpr uint8_t funcSwIdToByte(uint8_t function, uint8_t swId) {
+    return static_cast<uint8_t>((swId & 0x0f) | ((function & 0x0f) << 4));
   }
 
   // -----------------------------------------------------------------------------------------------
   uint8_t getRandomByte()
   {
     static std::mt19937 gen(std::random_device{}());
-    std::uniform_int_distribution<uint8_t> distribution;
-    return distribution(gen);
+    std::uniform_int_distribution<unsigned> distribution(0, 0xff);
+    return static_cast<uint8_t>(distribution(gen));
   }
 
   // -----------------------------------------------------------------------------------------------
-  QString featureSetCacheKey(const DeviceId& dId) {
-    return QString("Device_%1_%2")
-      .arg(formatHexId(dId.vendorId), formatHexId(dId.productId));
-  }
-
-  // -----------------------------------------------------------------------------------------------
-  KSharedDataCache& featureSetCache()
+  std::string toHex(std::span<const uint8_t> bytes)
   {
-    static KSharedDataCache cache(
-      QStringLiteral("projecteur-hidpp-features"), featureSetCacheSize);
-    return cache;
+    std::string result;
+    result.reserve(bytes.size() * 2);
+    for (const auto b : bytes) { std::format_to(std::back_inserter(result), "{:02x}", b); }
+    return result;
   }
 
   // -----------------------------------------------------------------------------------------------
-  bool loadCachedFeatureSet(const DeviceId& dId, const HIDPP::FirmwareInfo& firmware,
-                            HIDPP::FeatureSet::FeatureTable& featureTable)
+  // HID++ feature set cache: a key file in $XDG_CACHE_HOME/projecteur/, avoids querying the
+  // (slow, wireless) device for its feature table on every connect.
+  std::string featureSetCacheFile()
   {
-    QByteArray data;
-    if (!featureSetCache().find(featureSetCacheKey(dId), &data)) {
-      return false;
+    return Glib::build_filename(Glib::get_user_cache_dir(), "projecteur", "hidpp-features.ini");
+  }
+
+  std::string featureSetCacheGroup(const DeviceId& dId) {
+    return std::format("Device_{}_{}", formatHexId(dId.vendorId), formatHexId(dId.productId));
+  }
+
+  // -----------------------------------------------------------------------------------------------
+  bool loadCachedFeatureSet(const DeviceId& dId, const hidpp::FirmwareInfo& firmware,
+                            hidpp::FeatureSet::FeatureTable& featureTable)
+  {
+    try {
+      auto keyFile = Glib::KeyFile::create();
+      keyFile->load_from_file(featureSetCacheFile());
+      const auto group = featureSetCacheGroup(dId);
+
+      if (keyFile->get_integer(group, "format") != featureSetCacheFormatVersion) { return false; }
+      if (keyFile->get_string(group, "firmware") != toHex(firmware.msg().rawData())) { return false; }
+
+      hidpp::FeatureSet::FeatureTable cachedTable;
+      for (const auto& entry : keyFile->get_string_list(group, "features")) {
+        // entry format: "cccc:ii" (feature code : feature index, hex)
+        const std::string_view sv = entry.raw();
+        const auto colon = sv.find(':');
+        if (colon == std::string_view::npos) { return false; }
+        uint16_t code = 0;
+        uint8_t index = 0;
+        if (std::from_chars(sv.data(), sv.data() + colon, code, 16).ec != std::errc()
+            || std::from_chars(sv.data() + colon + 1, sv.data() + sv.size(), index, 16).ec
+                 != std::errc()) {
+          return false;
+        }
+        cachedTable.emplace(code, index);
+      }
+      featureTable = std::move(cachedTable);
+      return true;
+    }
+    catch (const Glib::Error&) {
+      return false; // no cache yet, or not cached for this device
+    }
+  }
+
+  // -----------------------------------------------------------------------------------------------
+  void cacheFeatureSet(const DeviceId& dId, const hidpp::FirmwareInfo& firmware,
+                       const hidpp::FeatureSet::FeatureTable& featureTable)
+  {
+    const auto file = featureSetCacheFile();
+    auto keyFile = Glib::KeyFile::create();
+    try {
+      keyFile->load_from_file(file, Glib::KeyFile::Flags::KEEP_COMMENTS);
+    }
+    catch (const Glib::Error&) {
+      // start a new cache file
     }
 
-    QDataStream stream(data);
-    stream.setVersion(QDataStream::Qt_6_0);
-
-    quint32 formatVersion = 0;
-    HIDPP::FirmwareInfo cachedFirmware;
-    HIDPP::FeatureSet::FeatureTable cachedFeatureTable;
-    stream >> formatVersion >> cachedFirmware >> cachedFeatureTable;
-    if (stream.status() != QDataStream::Ok
-        || formatVersion != featureSetCacheFormatVersion
-        || !(cachedFirmware == firmware)) {
-      return false;
+    const auto group = featureSetCacheGroup(dId);
+    std::vector<Glib::ustring> features;
+    features.reserve(featureTable.size());
+    for (const auto& [code, index] : featureTable) {
+      features.emplace_back(std::format("{:04x}:{:02x}", code, index));
     }
+    keyFile->set_integer(group, "format", featureSetCacheFormatVersion);
+    keyFile->set_string(group, "firmware", toHex(firmware.msg().rawData()));
+    keyFile->set_string_list(group, "features", features);
 
-    featureTable = std::move(cachedFeatureTable);
-    return true;
-  }
-
-  // -----------------------------------------------------------------------------------------------
-  void cacheFeatureSet(const DeviceId& dId, const HIDPP::FirmwareInfo& firmware,
-                       const HIDPP::FeatureSet::FeatureTable& featureTable)
-  {
-    QByteArray data;
-    QDataStream stream(&data, QIODevice::WriteOnly);
-    stream.setVersion(QDataStream::Qt_6_0);
-    stream << featureSetCacheFormatVersion << firmware << featureTable;
-    if (stream.status() == QDataStream::Ok) {
-      featureSetCache().insert(featureSetCacheKey(dId), data);
+    try {
+      std::error_code ec;
+      std::filesystem::create_directories(std::filesystem::path(file).parent_path(), ec);
+      keyFile->save_to_file(file);
+    }
+    catch (const Glib::Error& e) {
+      log::debug(Category::Hid, "Could not write HID++ feature cache '{}': {}", file, e.what());
     }
   }
 }  // end anonymous namespace
@@ -127,7 +165,7 @@ namespace {
 const char* toString(HidppConnectionInterface::MsgResult res)
 {
   using MsgResult = HidppConnectionInterface::MsgResult;
-  switch(res) {
+  switch (res) {
     ENUM_CASE_STRINGIFY(MsgResult::Ok);
     ENUM_CASE_STRINGIFY(MsgResult::InvalidFormat);
     ENUM_CASE_STRINGIFY(MsgResult::WriteError);
@@ -138,11 +176,11 @@ const char* toString(HidppConnectionInterface::MsgResult res)
   return "MsgResult::(unknown)";
 }
 
+namespace hidpp {
 // -------------------------------------------------------------------------------------------------
-const char* toString(HIDPP::Error e)
+const char* toString(Error e)
 {
-  using Error = HIDPP::Error;
-  switch(e) {
+  switch (e) {
     ENUM_CASE_STRINGIFY(Error::NoError);
     ENUM_CASE_STRINGIFY(Error::Unknown);
     ENUM_CASE_STRINGIFY(Error::InvalidArgument);
@@ -157,7 +195,6 @@ const char* toString(HIDPP::Error e)
   return "Error::(unknown)";
 }
 
-namespace HIDPP {
 // -------------------------------------------------------------------------------------------------
 Message::Data getRandomPingPayload() {
   return {0, 0, getRandomByte()};
@@ -182,7 +219,7 @@ Message::Message(Type type, uint8_t deviceIndex, uint8_t featureIndex, uint8_t f
   if (type == Type::Invalid) { return; }
 
   m_data.reserve(m_data.size() + payload.size());
-  std::move(payload.begin(), payload.end(), std::back_inserter(m_data));
+  std::ranges::move(payload, std::back_inserter(m_data));
 
   if (type == Type::Long) { m_data.resize(LONG_MSG_SIZE, 0x0); }
   else if (type == Type::Short) { m_data.resize(SHORT_MSG_SIZE, 0x0); }
@@ -225,111 +262,52 @@ bool Message::isValid() const { return isLong() || isShort(); }
 
 // -------------------------------------------------------------------------------------------------
 bool Message::isShort() const {
-  return (m_data.size() >= SHORT_MSG_SIZE && m_data[Offset::Type] == to_integral(Message::Type::Short));
+  return m_data.size() >= SHORT_MSG_SIZE && m_data[Offset::Type] == to_integral(Type::Short);
 }
 
 // -------------------------------------------------------------------------------------------------
 bool Message::isLong() const {
-  return (m_data.size() >= LONG_MSG_SIZE && m_data[Offset::Type] == to_integral(Message::Type::Long));
+  return m_data.size() >= LONG_MSG_SIZE && m_data[Offset::Type] == to_integral(Type::Long);
 }
 
 // -------------------------------------------------------------------------------------------------
 bool Message::isError() const
 {
-  if (isShort() && m_data[Offset::SubId] == Defines::ErrorShort) {
-    return true;
-  }
-
-  if (isLong() && m_data[Offset::SubId] == Defines::ErrorLong) {
-    return true;
-  }
-
+  if (isShort() && m_data[Offset::SubId] == Defines::ErrorShort) { return true; }
+  if (isLong() && m_data[Offset::SubId] == Defines::ErrorLong) { return true; }
   return false;
 }
 
 // -------------------------------------------------------------------------------------------------
-uint8_t Message::errorSubId() const {
-  return m_data[Offset::ErrorSubId];
-}
+uint8_t Message::errorSubId() const { return m_data[Offset::ErrorSubId]; }
+uint8_t Message::errorAddress() const { return m_data[Offset::ErrorAddress]; }
+uint8_t Message::errorFeatureIndex() const { return m_data[Offset::ErrorFeatureIndex]; }
+uint8_t Message::errorFunction() const { return (m_data[Offset::ErrorAddress] & 0xf0) >> 4; }
+uint8_t Message::errorSoftwareId() const { return m_data[Offset::ErrorAddress] & 0x0f; }
+Error Message::errorCode() const { return to_enum<Error>(m_data[Offset::ErrorCode]); }
 
 // -------------------------------------------------------------------------------------------------
-uint8_t  Message::errorAddress() const {
-  return m_data[Offset::ErrorAddress];
-}
-
-// -------------------------------------------------------------------------------------------------
-uint8_t  Message::errorFeatureIndex() const {
-  return m_data[Offset::ErrorFeatureIndex];
-}
-
-// -------------------------------------------------------------------------------------------------
-uint8_t  Message::errorFunction() const {
-  return ((m_data[Offset::ErrorAddress] & 0xf0) >> 4);
-}
-
-// -------------------------------------------------------------------------------------------------
-uint8_t  Message::errorSoftwareId() const {
-  return (m_data[Offset::ErrorAddress] & 0x0f);
-}
-
-// -------------------------------------------------------------------------------------------------
-HIDPP::Error Message::errorCode() const {
-  return to_enum<HIDPP::Error>(m_data[Offset::ErrorCode]);
-}
-
-// -------------------------------------------------------------------------------------------------
-uint8_t Message::deviceIndex() const {
-  return m_data[Offset::DeviceIndex];
-}
-
-// -------------------------------------------------------------------------------------------------
-uint8_t Message::subId() const {
-  return m_data[Offset::SubId];
-}
-
-// -------------------------------------------------------------------------------------------------
-uint8_t Message::address() const {
-  return m_data[Offset::Address];
-}
-
-// -------------------------------------------------------------------------------------------------
-uint8_t Message::featureIndex() const {
-  return m_data[Offset::FeatureIndex];
-}
-
-// -------------------------------------------------------------------------------------------------
-uint8_t Message::function() const {
-  return ((m_data[Offset::Address] & 0xf0) >> 4);
-}
-
-// -------------------------------------------------------------------------------------------------
-uint8_t Message::softwareId() const {
-  return (m_data[Offset::Address] & 0x0f);
-}
-
-// -------------------------------------------------------------------------------------------------
-void Message::setSubId(uint8_t subId) {
-  m_data[Offset::SubId] = subId;
-}
-
-// -------------------------------------------------------------------------------------------------
-void Message::setAddress(uint8_t address) {
-  m_data[Offset::Address] = address;
-}
-
-// -------------------------------------------------------------------------------------------------
-void Message::setFeatureIndex(uint8_t featureIndex) {
-  m_data[Offset::FeatureIndex] = featureIndex;
-}
+uint8_t Message::deviceIndex() const { return m_data[Offset::DeviceIndex]; }
+void Message::setDeviceIndex(uint8_t index) { m_data[Offset::DeviceIndex] = index; }
+uint8_t Message::subId() const { return m_data[Offset::SubId]; }
+uint8_t Message::address() const { return m_data[Offset::Address]; }
+uint8_t Message::featureIndex() const { return m_data[Offset::FeatureIndex]; }
+uint8_t Message::function() const { return (m_data[Offset::Address] & 0xf0) >> 4; }
+uint8_t Message::softwareId() const { return m_data[Offset::Address] & 0x0f; }
+void Message::setSubId(uint8_t subId) { m_data[Offset::SubId] = subId; }
+void Message::setAddress(uint8_t address) { m_data[Offset::Address] = address; }
+void Message::setFeatureIndex(uint8_t featureIndex) { m_data[Offset::FeatureIndex] = featureIndex; }
 
 // -------------------------------------------------------------------------------------------------
 void Message::setFunction(uint8_t function) {
-  m_data[Offset::Address] = ((function & 0x0f) << 4) | (m_data[Offset::Address] & 0x0f);
+  m_data[Offset::Address] =
+    static_cast<uint8_t>(((function & 0x0f) << 4) | (m_data[Offset::Address] & 0x0f));
 }
 
 // -------------------------------------------------------------------------------------------------
 void Message::setSoftwareId(uint8_t softwareId) {
-  m_data[Offset::Address] = (softwareId & 0x0f) | (m_data[Offset::Address] & 0xf0);
+  m_data[Offset::Address] =
+    static_cast<uint8_t>((softwareId & 0x0f) | (m_data[Offset::Address] & 0xf0));
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -369,17 +347,14 @@ Message Message::toLong() const {
 }
 
 // -------------------------------------------------------------------------------------------------
-QString Message::hex() const
+std::string Message::hex() const
 {
-  return qPrintable(QByteArray::fromRawData(
-    reinterpret_cast<const char*>(m_data.data()), isValid() ? size() : m_data.size()).toHex()
-  );
+  return toHex(std::span(m_data).first(isValid() ? size() : m_data.size()));
 }
 
 // =================================================================================================
-FeatureSet::FeatureSet(HidppConnectionInterface* connection, QObject* parent)
-  : QObject(parent)
-  , m_connection(connection)
+FeatureSet::FeatureSet(HidppConnectionInterface* connection)
+  : m_connection(connection)
 {}
 
 // -------------------------------------------------------------------------------------------------
@@ -393,13 +368,13 @@ void FeatureSet::setState(State s)
   if (s == m_state) { return; }
 
   m_state = s;
-  emit stateChanged(m_state);
+  stateChanged.emit(m_state);
 }
 
 // -------------------------------------------------------------------------------------------------
 void FeatureSet::getFeatureIndex(FeatureCode fc, std::function<void(MsgResult, uint8_t)> cb)
 {
-  postSelf([this, fc, cb=std::move(cb)]() mutable
+  postSelf([this, fc, cb = std::move(cb)]() mutable
   {
     if (m_connection == nullptr)
     {
@@ -414,10 +389,12 @@ void FeatureSet::getFeatureIndex(FeatureCode fc, std::function<void(MsgResult, u
                                Message::Data{fcLSB, fcMSB});
 
     m_connection->sendRequest(std::move(featureIndexReqMsg),
-    [cb=std::move(cb), fc](MsgResult result, Message&& msg)
+    [cb = std::move(cb), fc](MsgResult result, Message&& msg)
     {
-      qCDebug(PROJECTEUR_HID_LOG).noquote() << QStringLiteral("getFeatureIndex(%1) => %2, %3").arg(to_integral(fc)).arg(toString(result)).arg(msg[4]);
-      if (cb) { cb(result, (result != MsgResult::Ok) ? 0 : msg[4]); }
+      const uint8_t index = (result != MsgResult::Ok) ? 0 : msg[4];
+      log::debug(Category::Hid, "getFeatureIndex({}) => {}, {}", to_integral(fc), toString(result),
+                 index);
+      if (cb) { cb(result, index); }
     });
   });
 }
@@ -426,7 +403,7 @@ void FeatureSet::getFeatureIndex(FeatureCode fc, std::function<void(MsgResult, u
 void FeatureSet::getFeatureCount(std::function<void(MsgResult, uint8_t, uint8_t)> cb)
 {
   getFeatureIndex(FeatureCode::FeatureSet, makeSafeCallback(
-  [this, cb=std::move(cb)](MsgResult res, uint8_t featureIndex) mutable
+  [this, cb = std::move(cb)](MsgResult res, uint8_t featureIndex) mutable
   {
     if (res != MsgResult::Ok)
     {
@@ -437,7 +414,7 @@ void FeatureSet::getFeatureCount(std::function<void(MsgResult, uint8_t, uint8_t)
     Message featureCountReqMsg(Message::Type::Long, m_connection->deviceIndex(), featureIndex);
 
     m_connection->sendRequest(std::move(featureCountReqMsg),
-    [featureIndex, cb=std::move(cb)](MsgResult result, Message&& msg) {
+    [featureIndex, cb = std::move(cb)](MsgResult result, Message&& msg) {
       if (cb) { cb(result, featureIndex, (result != MsgResult::Ok) ? 0 : msg[4]); }
     });
   }));
@@ -447,7 +424,7 @@ void FeatureSet::getFeatureCount(std::function<void(MsgResult, uint8_t, uint8_t)
 void FeatureSet::getFirmwareCount(std::function<void(MsgResult, uint8_t, uint8_t)> cb)
 {
   getFeatureIndex(FeatureCode::FirmwareVersion, makeSafeCallback(
-  [this, cb=std::move(cb)](MsgResult res, uint8_t featureIndex) mutable
+  [this, cb = std::move(cb)](MsgResult res, uint8_t featureIndex) mutable
   {
     if (res != MsgResult::Ok)
     {
@@ -458,10 +435,12 @@ void FeatureSet::getFirmwareCount(std::function<void(MsgResult, uint8_t, uint8_t
     Message fwCountReqMsg(Message::Type::Long, m_connection->deviceIndex(), featureIndex);
 
     m_connection->sendRequest(std::move(fwCountReqMsg),
-    [featureIndex, cb=std::move(cb)](MsgResult result, Message&& msg)
+    [featureIndex, cb = std::move(cb)](MsgResult result, Message&& msg)
     {
-      qCDebug(PROJECTEUR_HID_LOG).noquote() << QStringLiteral("getFirmwareCount() => %1, featureIndex = %2, count = %3").arg(toString(result)).arg(featureIndex).arg(msg[4]);
-      if (cb) { cb(result, featureIndex, (result != MsgResult::Ok) ? 0 : msg[4]); }
+      const uint8_t count = (result != MsgResult::Ok) ? 0 : msg[4];
+      log::debug(Category::Hid, "getFirmwareCount() => {}, featureIndex = {}, count = {}",
+                 toString(result), featureIndex, count);
+      if (cb) { cb(result, featureIndex, count); }
     });
   }));
 }
@@ -480,7 +459,7 @@ void FeatureSet::getFirmwareInfo(uint8_t fwIndex, uint8_t entity,
                           Message::Data{entity});
 
   m_connection->sendRequest(std::move(fwVerReqMessage),
-  [cb=std::move(cb)](MsgResult res, Message&& msg) {
+  [cb = std::move(cb)](MsgResult res, Message&& msg) {
     if (cb) { cb(res, FirmwareInfo(std::move(msg))); }
   });
 }
@@ -489,7 +468,7 @@ void FeatureSet::getFirmwareInfo(uint8_t fwIndex, uint8_t entity,
 void FeatureSet::getMainFirmwareInfo(std::function<void(MsgResult, FirmwareInfo&&)> cb)
 {
   getFirmwareCount(makeSafeCallback(
-  [this, cb=std::move(cb)](MsgResult res, uint8_t featureIndex, uint8_t count) mutable
+  [this, cb = std::move(cb)](MsgResult res, uint8_t featureIndex, uint8_t count) mutable
   {
     if (res != MsgResult::Ok)
     {
@@ -505,9 +484,12 @@ void FeatureSet::getMainFirmwareInfo(uint8_t fwIndex, uint8_t max, uint8_t curre
                                      std::function<void(MsgResult, FirmwareInfo&&)> cb)
 {
   getFirmwareInfo(fwIndex, current, makeSafeCallback(
-  [this, current, max, fwIndex, cb=std::move(cb)](MsgResult res, FirmwareInfo&& fi) mutable
+  [this, current, max, fwIndex, cb = std::move(cb)](MsgResult res, FirmwareInfo&& fi) mutable
   {
-    qCDebug(PROJECTEUR_HID_LOG).noquote() << QStringLiteral("getFirmwareInfo(%1, %2, %3) => %4, fi.type = %5, fi.ver = %6, fi.pref = %7").arg(fwIndex).arg(max).arg(current).arg(toString(res)).arg(to_integral(fi.firmwareType())).arg(fi.firmwareVersion()).arg(fi.firmwarePrefix());
+    log::debug(Category::Hid,
+               "getFirmwareInfo({}, {}, {}) => {}, fi.type = {}, fi.ver = {}, fi.pref = {}",
+               fwIndex, max, current, toString(res), to_integral(fi.firmwareType()),
+               fi.firmwareVersion(), fi.firmwarePrefix());
 
     if (res == MsgResult::Ok && fi.firmwareType() == FirmwareInfo::FirmwareType::MainApp)
     {
@@ -515,19 +497,19 @@ void FeatureSet::getMainFirmwareInfo(uint8_t fwIndex, uint8_t max, uint8_t curre
       return;
     }
 
-    if (max == current + 1) {
+    if (max <= current + 1) {
       if (cb) { cb(res, FirmwareInfo()); }
       return;
     }
 
-    getMainFirmwareInfo(fwIndex, max, current + 1, std::move(cb));
+    getMainFirmwareInfo(fwIndex, max, static_cast<uint8_t>(current + 1), std::move(cb));
   }));
 }
 
 // -------------------------------------------------------------------------------------------------
 void FeatureSet::initFromDevice(DeviceId dId, std::function<void(State)> cb)
 {
-  postSelf([this, dId, cb=std::move(cb)]() mutable
+  postSelf([this, dId, cb = std::move(cb)]() mutable
   {
     if (m_connection == nullptr || m_state == State::Initialized || m_state == State::Initializing)
     {
@@ -538,32 +520,33 @@ void FeatureSet::initFromDevice(DeviceId dId, std::function<void(State)> cb)
     setState(State::Initializing);
 
     getMainFirmwareInfo(makeSafeCallback(
-    [this, dId, cb=std::move(cb)](MsgResult res, FirmwareInfo&& fi) mutable
+    [this, dId, cb = std::move(cb)](MsgResult res, FirmwareInfo&& fi) mutable
     {
-      qCDebug(PROJECTEUR_HID_LOG).noquote() << QStringLiteral("getMainFirmwareInfo() => %1, fi.type = %2").arg(toString(res)).arg(to_integral(fi.firmwareType()));
+      log::debug(Category::Hid, "getMainFirmwareInfo() => {}, fi.type = {}", toString(res),
+                 to_integral(fi.firmwareType()));
 
       if (fi.firmwareType() == FirmwareInfo::FirmwareType::MainApp) {
         m_mainFirmwareInfo = std::move(fi);
       }
 
-      // --- Try to load the feature set from the KDE shared data cache.
+      // --- Try to load the feature set from the local cache.
       if (res == MsgResult::Ok && m_mainFirmwareInfo.isValid()
           && loadCachedFeatureSet(dId, m_mainFirmwareInfo, m_featureTable))
       {
-        qCDebug(PROJECTEUR_HID_LOG).noquote()
-          << QStringLiteral("Loaded feature set with %1 entries from local cache")
-               .arg(m_featureTable.size());
+        log::debug(Category::Hid, "Loaded feature set with {} entries from local cache",
+                   m_featureTable.size());
         setState(State::Initialized);
         if (cb) { cb(m_state); }
         return;
       }
 
       getFeatureCount(makeSafeCallback(
-      [this, dId, cb=std::move(cb)](MsgResult res, uint8_t featureIndex, uint8_t count) mutable
+      [this, dId, cb = std::move(cb)](MsgResult countRes, uint8_t featureIndex, uint8_t count) mutable
       {
-        qCDebug(PROJECTEUR_HID_LOG).noquote() << QStringLiteral("getFeatureCount() => %1, featureIndex = %2, count = %3").arg(toString(res)).arg(featureIndex).arg(count);
+        log::debug(Category::Hid, "getFeatureCount() => {}, featureIndex = {}, count = {}",
+                   toString(countRes), featureIndex, count);
 
-        if (res != MsgResult::Ok)
+        if (countRes != MsgResult::Ok)
         {
           setState(State::Error);
           if (cb) { cb(m_state); }
@@ -571,9 +554,9 @@ void FeatureSet::initFromDevice(DeviceId dId, std::function<void(State)> cb)
         }
 
         getFeatureIds(featureIndex, count, makeSafeCallback(
-        [this, dId, cb=std::move(cb)](MsgResult res, FeatureTable&& ft)
+        [this, dId, cb = std::move(cb)](MsgResult idsRes, FeatureTable&& ft)
         {
-          if (res != MsgResult::Ok) {
+          if (idsRes != MsgResult::Ok) {
             setState(State::Error);
           }
           else
@@ -605,26 +588,26 @@ void FeatureSet::getFeatureIds(uint8_t featureSetIndex, uint8_t count,
 
   if (count == 0)
   {
-    if (cb) { cb(MsgResult::Ok, FeatureTable{}); }// no count, empty featuretable
+    if (cb) { cb(MsgResult::Ok, FeatureTable{}); } // no count, empty featuretable
     return;
   }
 
   auto featureTable = std::make_shared<FeatureTable>();
 
   HidppConnectionInterface::RequestBatch batch;
-  for (uint8_t featureIndex = 1; featureIndex <= count; ++featureIndex)
+  for (unsigned i = 1; i <= count; ++i)
   {
-    batch.emplace(HidppConnectionInterface::RequestBatchItem {
+    const auto featureIndex = static_cast<uint8_t>(i);
+    batch.emplace(HidppConnectionInterface::RequestBatchItem{
       Message(Message::Type::Long, m_connection->deviceIndex(), featureSetIndex, 1,
               Message::Data{featureIndex}),
       [featureTable, featureIndex](MsgResult res, Message&& msg)
       {
         if (res != MsgResult::Ok) { return; }
-        const uint16_t featureCode = (static_cast<uint16_t>(msg[4]) << 8)
-                                     | static_cast<uint8_t>(msg[5]);
+        const auto featureCode = static_cast<uint16_t>((static_cast<uint16_t>(msg[4]) << 8) | msg[5]);
         const uint8_t featureType = msg[6];
-        const bool softwareHidden = (featureType & (1<<6));
-        const bool obsoleteFeature = (featureType & (1<<7));
+        const bool softwareHidden = (featureType & (1 << 6)) != 0;
+        const bool obsoleteFeature = (featureType & (1 << 7)) != 0;
         if (!softwareHidden && !obsoleteFeature) {
           featureTable->emplace(featureCode, featureIndex);
         }
@@ -633,7 +616,7 @@ void FeatureSet::getFeatureIds(uint8_t featureSetIndex, uint8_t count,
   }
 
   m_connection->sendRequestBatch(std::move(batch),
-  [featureTable, cb=std::move(cb)](std::vector<MsgResult>&& results) {
+  [featureTable, cb = std::move(cb)](std::vector<MsgResult>&& results) {
     if (cb) { cb(results.back(), std::move(*featureTable)); }
   });
 }
@@ -641,18 +624,14 @@ void FeatureSet::getFeatureIds(uint8_t featureSetIndex, uint8_t count,
 // -------------------------------------------------------------------------------------------------
 bool FeatureSet::featureCodeSupported(FeatureCode fc) const
 {
-  const auto featurePair = m_featureTable.find(to_integral(fc));
-  return (featurePair != m_featureTable.end());
+  return m_featureTable.contains(to_integral(fc));
 }
 
 // -------------------------------------------------------------------------------------------------
 uint8_t FeatureSet::featureIndex(FeatureCode fc) const
 {
   const auto it = m_featureTable.find(to_integral(fc));
-  if (it == m_featureTable.cend()) {
-    return 0x00;
-  }
-  return it->second;
+  return (it == m_featureTable.cend()) ? 0x00 : it->second;
 }
 
 // =================================================================================================
@@ -665,7 +644,7 @@ FirmwareInfo::FirmwareType FirmwareInfo::firmwareType() const
 {
   if (!m_rawMsg.isLong()) { return FirmwareType::Invalid; }
 
-  switch(m_rawMsg[Offset::Payload] & 0xf)
+  switch (m_rawMsg[Offset::Payload] & 0xf)
   {
     case 0: return FirmwareType::MainApp;
     case 1: return FirmwareType::Bootloader;
@@ -675,65 +654,58 @@ FirmwareInfo::FirmwareType FirmwareInfo::firmwareType() const
 }
 
 // -------------------------------------------------------------------------------------------------
-QString FirmwareInfo::firmwarePrefix() const
+std::string FirmwareInfo::firmwarePrefix() const
 {
-  if (!m_rawMsg.isLong()) { return QString(); }
+  if (!m_rawMsg.isLong()) { return {}; }
 
-  return QString(
-    QByteArray::fromRawData(reinterpret_cast<const char*>(&m_rawMsg[Offset::FwPrefix]), 3)
-  );
+  const auto* prefix = &m_rawMsg[Offset::FwPrefix];
+  std::string result(reinterpret_cast<const char*>(prefix), 3);
+  // Keep printable characters only (the prefix is ASCII, e.g. "RQR")
+  std::erase_if(result, [](char c) { return c < 0x20 || c > 0x7e; });
+  return result;
 }
+
+namespace {
+  // Firmware version and build are BCD encoded
+  constexpr uint16_t fromBcd(uint8_t msb, uint8_t lsb)
+  {
+    return static_cast<uint16_t>((lsb & 0xF) + (((lsb >> 4) & 0xF) * 10)
+                                 + ((msb & 0xF) * 100) + (((msb >> 4) & 0xF) * 1000));
+  }
+  static_assert(fromBcd(0x12, 0x34) == 1234);
+} // namespace
 
 // -------------------------------------------------------------------------------------------------
 uint16_t FirmwareInfo::firmwareVersion() const
 {
   if (!m_rawMsg.isLong()) { return 0; }
-
-  const auto& fwVersionMsb = m_rawMsg[Offset::FwVersion];
-  const auto& fwVersionLsb = m_rawMsg[Offset::FwVersion+1];
-
-  // Firmware version is BCD encoded
-  return (  fwVersionLsb        & 0xF)
-       + (((fwVersionLsb >> 4 ) & 0xF) * 10)
-       + (( fwVersionMsb        & 0xF) * 100)
-       + (((fwVersionMsb >> 4)  & 0xF) * 1000);
+  return fromBcd(m_rawMsg[Offset::FwVersion], m_rawMsg[Offset::FwVersion + 1]);
 }
 
 // -------------------------------------------------------------------------------------------------
 uint16_t FirmwareInfo::firmwareBuild() const
 {
   if (!m_rawMsg.isLong()) { return 0; }
-
-  const auto& fwBuildMsb = m_rawMsg[Offset::FwBuild];
-  const auto& fwBuildLsb = m_rawMsg[Offset::FwBuild+1];
-
-  // Firmware build is BCD encoded ??
-  return (  fwBuildLsb        & 0xF)
-       + (((fwBuildLsb >> 4 ) & 0xF) * 10)
-       + (( fwBuildMsb        & 0xF) * 100)
-       + (((fwBuildMsb >> 4)  & 0xF) * 1000);
+  return fromBcd(m_rawMsg[Offset::FwBuild], m_rawMsg[Offset::FwBuild + 1]);
 }
 
-} // end namespace HIDPP
-
 // -------------------------------------------------------------------------------------------------
-const char* toString(HIDPP::FeatureSet::State s)
+const char* toString(FeatureSet::State s)
 {
-  using State = HIDPP::FeatureSet::State;
+  using State = FeatureSet::State;
   switch (s)
   {
     ENUM_CASE_STRINGIFY(State::Uninitialized);
     ENUM_CASE_STRINGIFY(State::Initialized);
     ENUM_CASE_STRINGIFY(State::Initializing);
     ENUM_CASE_STRINGIFY(State::Error);
-  };
+  }
   return "State::(unknown)";
 }
 
 // -------------------------------------------------------------------------------------------------
-const char* toString(HIDPP::FeatureCode fc)
+const char* toString(FeatureCode fc)
 {
-  using FeatureCode = HIDPP::FeatureCode;
   switch (fc)
   {
     ENUM_CASE_STRINGIFY(FeatureCode::Root);
@@ -751,14 +723,13 @@ const char* toString(HIDPP::FeatureCode fc)
     ENUM_CASE_STRINGIFY(FeatureCode::WirelessDeviceStatus);
     ENUM_CASE_STRINGIFY(FeatureCode::SwapCancelButton);
     ENUM_CASE_STRINGIFY(FeatureCode::PointerSpeed);
-  };
+  }
   return "FeatureCode::(unknown)";
 }
 
 // -------------------------------------------------------------------------------------------------
-const char* toString(HIDPP::BatteryStatus bs)
+const char* toString(BatteryStatus bs)
 {
-  using BatteryStatus = HIDPP::BatteryStatus;
   switch (bs)
   {
     ENUM_CASE_STRINGIFY(BatteryStatus::AlmostFull);
@@ -770,61 +741,20 @@ const char* toString(HIDPP::BatteryStatus bs)
     ENUM_CASE_STRINGIFY(BatteryStatus::SlowCharging);
     ENUM_CASE_STRINGIFY(BatteryStatus::ThermalError);
     ENUM_CASE_STRINGIFY(BatteryStatus::Uninitialized);
-  };
+  }
   return "BatteryStatus::(unknown)";
 }
 
 // -------------------------------------------------------------------------------------------------
-const char* toString(HIDPP::Notification n)
+const char* toString(Notification n)
 {
-  using Notification = HIDPP::Notification;
   switch (n)
   {
     ENUM_CASE_STRINGIFY(Notification::DeviceDisconnection);
     ENUM_CASE_STRINGIFY(Notification::DeviceConnection);
-  };
+  }
   return "Notification::(unknown)";
 }
 
-// -------------------------------------------------------------------------------------------------
-QDataStream& operator<<(QDataStream& s, const HIDPP::FeatureSet::FeatureTable& ft)
-{
-  s << static_cast<quint64>(ft.size());
-  for (const auto& entry : ft) {
-    s << entry.first << entry.second;
-  }
-  return s;
-}
-
-// -------------------------------------------------------------------------------------------------
-QDataStream& operator>>(QDataStream& s, HIDPP::FeatureSet::FeatureTable& ft)
-{
-  quint64 size{};
-  s >> size;
-  for (quint64 i = 0; i < size; ++i) {
-    HIDPP::FeatureSet::FeatureTable::key_type key;
-    HIDPP::FeatureSet::FeatureTable::mapped_type value;
-    s >> key;
-    s >> value;
-    ft.emplace(key, value);
-  }
-  return s;
-}
-
-// -------------------------------------------------------------------------------------------------
-QDataStream& operator<<(QDataStream& s, const HIDPP::FirmwareInfo& fi)
-{
-  const auto& msg = fi.msg();
-  const auto data = QByteArray::fromRawData(reinterpret_cast<const char*>(msg.data()), msg.dataSize());
-  s << data;
-  return s;
-}
-
-// -------------------------------------------------------------------------------------------------
-QDataStream& operator>>(QDataStream& s, HIDPP::FirmwareInfo& fi)
-{
-  QByteArray data;
-  s >> data;
-  fi = HIDPP::FirmwareInfo(std::vector<unsigned char>(data.begin(), data.end()));
-  return s;
-}
+} // end namespace hidpp
+} // namespace projecteur
