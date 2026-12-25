@@ -2,7 +2,7 @@
 
 **A virtual laser pointer and live magnifier built for GNOME presentations.**
 
-[![Build status](https://github.com/gbin/Projecteur/actions/workflows/ci-build.yml/badge.svg?branch=develop)](https://github.com/gbin/Projecteur/actions/workflows/ci-build.yml?query=branch%3Adevelop)
+[![Build status](https://github.com/r202-coe-psu/gnome-projecteur/actions/workflows/ci-build.yml/badge.svg?branch=develop)](https://github.com/r202-coe-psu/gnome-projecteur/actions/workflows/ci-build.yml?query=branch%3Adevelop)
 ![GNOME 48+](https://img.shields.io/badge/GNOME-48%2B-4a86cf?logo=gnome&logoColor=white)
 ![Wayland only](https://img.shields.io/badge/display-Wayland_only-5c6bc0)
 [![MIT license](https://img.shields.io/badge/license-MIT-2ea44f)](./LICENSE.md)
@@ -11,6 +11,10 @@ Projecteur turns a Logitech Spotlight 1/2 and another supported presenter into a
 on-screen spotlight your audience can see in the room, in a screen share, and in
 the recording. Point, magnify, change slides, run a timer, and keep everything
 close at hand in the GNOME top bar.
+
+This project is a fork of
+[gbin/Projecteur](https://github.com/gbin/Projecteur), ported from KDE/Qt to
+GTK 4 and GNOME Shell.
 
 [<img src="doc/screenshot-gnome-spotlight.png" alt="Projecteur shading the screen around a green-bordered spotlight" width="900">](./doc/screenshot-gnome-spotlight.png)
 
@@ -89,27 +93,42 @@ installs it with `pacman`.
 
 ```sh
 sudo pacman -S --needed just
-git clone https://github.com/gbin/Projecteur.git
-cd Projecteur
+git clone https://github.com/r202-coe-psu/gnome-projecteur.git
+cd gnome-projecteur
 just install
 ```
 
-### Other distributions
+### Debian, Ubuntu, and other distributions
 
-Install the [build dependencies](./CONTRIBUTING.md#requirements), then:
+On Debian testing/sid and Ubuntu 26.10, install the build dependencies with:
 
 ```sh
-git clone https://github.com/gbin/Projecteur.git
-cd Projecteur
+sudo apt install build-essential cmake git pkg-config gettext libudev-dev \
+  libgtkmm-4.0-dev libadwaita-1-dev libglib2.0-dev-bin
+```
+
+For Fedora and the full list of required versions, see the
+[build requirements](./CONTRIBUTING.md#requirements).
+
+Then build and install Projecteur:
+
+```sh
+git clone https://github.com/r202-coe-psu/gnome-projecteur.git
+cd gnome-projecteur
 cmake -S . -B build \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX=/usr \
   -DPACKAGE_TARGETS=OFF
-cmake --build build --parallel
+cmake --build build --parallel "$(nproc)"
 sudo cmake --install build
 sudo udevadm control --reload-rules
 sudo udevadm trigger
 ```
+
+If CMake stops with `The following required packages were not found`, a
+development package is missing: install it and run the `cmake -S . -B build`
+command again. The message `Package 'udev' not found` is harmless; the udev rules
+are then installed to `/lib/udev/rules.d`.
 
 Reconnect the presenter, **log out and back in** so GNOME Shell finds the new
 extension, then enable it and launch **Projecteur** from the application grid:
@@ -162,7 +181,7 @@ Projecteur can also accept an additional device at runtime with
   enabled.
 
 The [troubleshooting guide](./doc/TROUBLESHOOTING.md) has detailed checks. If the
-problem remains, [open an issue](https://github.com/gbin/Projecteur/issues)
+problem remains, [open an issue](https://github.com/r202-coe-psu/gnome-projecteur/issues)
 with the output of `projecteur --fullversion` and `projecteur --device-scan`.
 
 ## Documentation
@@ -183,7 +202,7 @@ Projecteur was created by Jahn Fuchs and transferred to Guillaume Binet in 2026.
 The current development line is a native GNOME port: a C++23 / GTK 4 /
 libadwaita application with a GNOME Shell extension for the overlay and live
 zoom, and Logitech Spotlight 2 support. Please report problems in the
-[Projecteur issue tracker](https://github.com/gbin/Projecteur/issues).
+[Projecteur issue tracker](https://github.com/r202-coe-psu/gnome-projecteur/issues).
 
 ## License
 
